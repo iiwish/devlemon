@@ -60,6 +60,20 @@ final class CleanupTests: XCTestCase {
         XCTAssertNil(PendingReceipt(data: Data("invalid".utf8), home: home))
     }
 
+    func testDarwinHomeAliasesMatchWithoutAcceptingForeignPaths() throws {
+        for root in ["/tmp/test", "/var/folders/test"] {
+            let base = URL(fileURLWithPath: root)
+            let path = root + "/.local/state/devlemon/receipts/example.json"
+            func receipt(_ stored: String) throws -> PendingReceipt? {
+                let header = ["status": "in_progress", "receipt_id": "example", "receipt_path": stored]
+                return PendingReceipt(data: try JSONEncoder().encode(header), home: base)
+            }
+            XCTAssertEqual(try receipt("/private" + path)?.file.path, path)
+            XCTAssertNil(try receipt("/private/other" + path))
+            XCTAssertNil(try receipt("/private" + root + "/../other/" + path))
+        }
+    }
+
     @MainActor
     func testNoticeNeverStartsCleanupAndDismissalIsSessionScoped() async throws {
         let first = try XCTUnwrap(pending())
