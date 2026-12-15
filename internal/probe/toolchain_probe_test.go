@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -115,7 +116,16 @@ func TestAndroidSDKItems(t *testing.T) {
 	}
 	ageTree(t, home, 60*24*time.Hour)
 
-	assertIDs(t, androidSDKItems(home),
+	items := androidSDKItems(home)
+	for _, it := range items {
+		if strings.HasPrefix(it.ID, "android_sysimg_") && it.PruneEmptyUpTo != filepath.Join(sdk, "system-images") {
+			t.Errorf("%s should prune empty parents up to system-images, got %q", it.ID, it.PruneEmptyUpTo)
+		}
+		if strings.HasPrefix(it.ID, "android_ndk_") && it.PruneEmptyUpTo != "" {
+			t.Errorf("%s must not prune parents", it.ID)
+		}
+	}
+	assertIDs(t, items,
 		"android_sysimg_system-images_android-36_google_apis_arm64-v8a",
 		"android_ndk_25.2.9519653", "android_ndk_26.1.10909125",
 		"android_build_tools_34.0.0")

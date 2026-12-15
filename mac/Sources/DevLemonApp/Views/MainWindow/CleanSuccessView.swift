@@ -2,8 +2,6 @@ import SwiftUI
 
 public struct CleanSuccessView: View {
     @ObservedObject var state = AppState.shared
-    @ObservedObject var monitor = SystemMonitor.shared
-
     @State private var checkmarkScale: CGFloat = 0.5
     @State private var opacity: Double = 0.0
     @State private var isDoneHovered: Bool = false
@@ -11,103 +9,50 @@ public struct CleanSuccessView: View {
     public init() {}
 
     public var body: some View {
-        VStack(spacing: 22) {
+        VStack(spacing: 18) {
             Spacer()
+            if let result = state.lastCleanResult {
+                Image(systemName: result.success ? "checkmark.circle" : "info.circle")
+                    .font(.system(size: 54, weight: .medium))
+                    .foregroundColor(result.success ? .green : .orange)
+                    .scaleEffect(checkmarkScale)
 
-            // 成功徽章动画
-            ZStack {
-                Circle()
-                    .fill(Color.green.opacity(0.12))
-                    .frame(width: 110, height: 110)
-
-                Circle()
-                    .stroke(
-                        LinearGradient(
-                            colors: [Color.green.opacity(0.6), Color.green.opacity(0.2)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 2.5
-                    )
-                    .frame(width: 110, height: 110)
-
-                Image(systemName: "checkmark")
-                    .font(.system(size: 48, weight: .bold))
-                    .foregroundColor(.green)
-            }
-            .scaleEffect(checkmarkScale)
-
-            // 文案与数据高光
-            VStack(spacing: 8) {
-                Text("清理完毕")
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
-                    .foregroundColor(.primary)
-
-                if let result = state.lastCleanResult {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("共释放")
-                            .font(.system(size: 14))
-                            .foregroundColor(.secondary)
-
-                        Text(result.freedFormatted)
-                            .font(.system(size: 28, weight: .bold, design: .rounded))
-                            .foregroundColor(.green)
-
-                        Text("磁盘空间")
-                            .font(.system(size: 14))
-                            .foregroundColor(.secondary)
-                    }
-
-                    Text("成功处理 \(result.cleanedCount) 个项目")
-                        .font(.system(size: 12))
+                VStack(spacing: 8) {
+                    Text(result.success ? "清理完成" : result.changeText)
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                    Text("已完成 \(result.cleanedCount) 项，完成项预计回收 \(ByteFormatter.format(result.completedEstimate ?? 0))")
                         .foregroundColor(.secondary)
+                    if let message = result.errors?.first {
+                        Text(message).foregroundColor(.orange).lineLimit(2).help(message)
+                    }
+                }
+                .opacity(opacity)
 
-                    if let errs = result.errors, !errs.isEmpty {
-                        Text("\(errs.count) 项由于系统权限保护未能移除")
-                            .font(.system(size: 11))
-                            .foregroundColor(.orange)
-                            .padding(.top, 2)
+                if let volumes = result.volumes, !volumes.isEmpty {
+                    ScrollView {
+                        VStack(spacing: 8) {
+                            ForEach(volumes, id: \.device) { volume in
+                                HStack(spacing: 12) {
+                                    Text("卷 \(String(volume.device))")
+                                    Text(volume.before.map(ByteFormatter.format) ?? "未知")
+                                    Image(systemName: "arrow.right")
+                                    Text(volume.after.map(ByteFormatter.format) ?? "未知")
+                                    Text(volume.changeText).bold()
+                                }.monospacedDigit()
+                            }
+                        }.frame(maxWidth: .infinity)
+                    }.frame(height: min(94, CGFloat(volumes.count) * 28))
+                    Text("卷可用空间净变化包含其他进程的读写，不等同于清理释放量。")
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                if let path = result.receiptPath, !path.isEmpty {
+                    Button {
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                    } label: {
+                        Label("在访达中查看收据和恢复建议", systemImage: "doc.text")
                     }
                 }
             }
-            .opacity(opacity)
-
-            // 前后对比指示微卡片 (增强清理完成的获得感)
-            HStack(spacing: 16) {
-                VStack(spacing: 3) {
-                    Text("清理前剩余")
-                        .font(.system(size: 10.5))
-                        .foregroundColor(.secondary)
-                    Text(state.diskFreeBeforeClean.isEmpty ? monitor.diskFreeFormatted : state.diskFreeBeforeClean)
-                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                        .foregroundColor(.secondary)
-                }
-
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(.green.opacity(0.8))
-
-                VStack(spacing: 3) {
-                    Text("清理后剩余")
-                        .font(.system(size: 10.5))
-                        .foregroundColor(.secondary)
-                    Text(state.diskFreeAfterClean.isEmpty ? monitor.diskFreeFormatted : state.diskFreeAfterClean)
-                        .font(.system(size: 14, weight: .bold, design: .monospaced))
-                        .foregroundColor(.green)
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(Color.white.opacity(0.04))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10)
-                            .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                    )
-            )
-            .opacity(opacity)
-
             Spacer()
 
             // 完成按钮

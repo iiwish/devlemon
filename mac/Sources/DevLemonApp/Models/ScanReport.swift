@@ -70,6 +70,10 @@ public struct Item: Codable, Identifiable, Hashable, Equatable {
     public var protectReason: String?
     /// 所属应用运行中，快速清理已跳过
     public var running: Bool?
+    public var worktree: String?
+    public var packageManager: String?
+    public var isSharedStorage: Bool?
+    public var reclaimableBytes: Int64?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -83,6 +87,21 @@ public struct Item: Codable, Identifiable, Hashable, Equatable {
         case isProtected = "is_protected"
         case protectReason = "protect_reason"
         case running
+        case worktree
+        case packageManager = "package_manager"
+        case isSharedStorage = "is_shared_storage"
+        case reclaimableBytes = "reclaimable_bytes"
+    }
+
+    public var actualReclaimableBytes: Int64 {
+        if isProtected || running == true { return 0 }
+        if let rec = reclaimableBytes, rec > 0 {
+            return rec
+        }
+        if isSharedStorage == true {
+            return 0
+        }
+        return sizeBytes
     }
 
     public static func == (lhs: Item, rhs: Item) -> Bool {
@@ -134,19 +153,48 @@ public struct ScanReport: Codable {
     }
 }
 
-public struct CleanResult: Codable {
-    public var freedBytes: Int64
-    public var freedFormatted: String
-    public var cleanedCount: Int
-    public var dryRun: Bool?
-    public var errors: [String]?
+public struct VolumeChange: Codable {
+    public let device: UInt64
+    public let before: Int64?
+    public let after: Int64?
+    public let net: Int64?
 
     enum CodingKeys: String, CodingKey {
-        case freedBytes = "freed_bytes"
-        case freedFormatted = "freed_formatted"
+        case device
+        case before = "available_before_bytes"
+        case after = "available_after_bytes"
+        case net = "net_available_bytes"
+    }
+
+    public var changeText: String {
+        guard let net else { return "未能测量" }
+        let sign = net < 0 ? "-" : net > 0 ? "+" : ""
+        return sign + ByteFormatter.format(abs(net))
+    }
+}
+
+public struct CleanResult: Codable {
+    public let status: String
+    public let completedEstimate: Int64?
+    public let receiptPath: String?
+    public let volumes: [VolumeChange]?
+    public let cleanedCount: Int
+    public let errors: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case status, volumes, errors
+        case completedEstimate = "completed_estimate_bytes"
+        case receiptPath = "receipt_path"
         case cleanedCount = "cleaned_count"
-        case dryRun = "dry_run"
-        case errors
+    }
+
+    public var success: Bool { status == "completed" && errors?.isEmpty != false }
+
+    public var changeText: String {
+        if status == "empty" { return "无可清理项" }
+        guard success else { return status == "partial" ? "部分完成" : "未完成" }
+        guard let volumes, !volumes.isEmpty else { return "未能测量" }
+        return volumes.count == 1 ? volumes[0].changeText : "\(volumes.count) 个卷"
     }
 }
 

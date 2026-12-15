@@ -5,10 +5,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MAC_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 REPO_DIR="$(cd "${MAC_DIR}/.." && pwd)"
 OUTPUT_DIR="${REPO_DIR}/build"
-VERSION="0.2.17"
+VERSION="${DEVLEMON_BUILD_VERSION:-0.3.0}"
 APP_NAME="DevLemon.app"
 
-echo "🚀 构建 DevLemon.app [Sparkle 2.0 + CLI 自动软链接]..."
+echo "构建 DevLemon.app [Sparkle + CLI]..."
 
 APP_BUNDLE="${OUTPUT_DIR}/${APP_NAME}"
 
@@ -40,11 +40,17 @@ chmod +x "${APP_BUNDLE}/Contents/Helpers/devlemon"
 # 嵌入 Sparkle.framework
 mkdir -p "${APP_BUNDLE}/Contents/Frameworks"
 if [[ -d "${MAC_DIR}/.build/release/Sparkle.framework" ]]; then
-    cp -R "${MAC_DIR}/.build/release/Sparkle.framework" "${APP_BUNDLE}/Contents/Frameworks/"
+    ditto --norsrc --noextattr "${MAC_DIR}/.build/release/Sparkle.framework" "${APP_BUNDLE}/Contents/Frameworks/Sparkle.framework"
 elif [[ -d "${MAC_DIR}/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework" ]]; then
-    cp -R "${MAC_DIR}/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework" "${APP_BUNDLE}/Contents/Frameworks/"
+    ditto --norsrc --noextattr "${MAC_DIR}/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework" "${APP_BUNDLE}/Contents/Frameworks/Sparkle.framework"
+else
+    echo "Missing Sparkle.framework" >&2
+    exit 1
 fi
-install_name_tool -add_rpath "@loader_path/../Frameworks" "${APP_BUNDLE}/Contents/MacOS/DevLemon" 2>/dev/null || true
+APP_EXEC="${APP_BUNDLE}/Contents/MacOS/DevLemon"
+if ! otool -l "$APP_EXEC" | grep -F 'path @loader_path/../Frameworks (' >/dev/null; then
+    install_name_tool -add_rpath "@loader_path/../Frameworks" "$APP_EXEC"
+fi
 
 # 复制 AppIcon.icns
 if [[ ! -f "${MAC_DIR}/Resources/AppIcon.icns" ]]; then
@@ -86,7 +92,7 @@ cat << EOF > "${APP_BUNDLE}/Contents/Info.plist"
     <key>LSUIElement</key>
     <false/>
     <key>NSAppleEventsUsageDescription</key>
-    <string>DevLemon 需要控制访达来统计并清空废纸篓。</string>
+    <string>DevLemon 通过访达统计废纸篓大小。</string>
     <key>SUFeedURL</key>
     <string>https://raw.githubusercontent.com/iiwish/devlemon/main/appcast.xml</string>
     <key>SUPublicEDKey</key>
@@ -106,7 +112,8 @@ echo "🔏 [5/5] Codesigning bundle..."
 # 发布时设为 "Developer ID Application: ..."，按 Sparkle 官方要求由内到外逐个签名并启用强化运行时（公证必需）
 SIGN_IDENTITY="${DEVLEMON_SIGN_IDENTITY:--}"
 if [[ "${SIGN_IDENTITY}" == "-" ]]; then
-    codesign --force --deep --sign - "${APP_BUNDLE}" 2>/dev/null || true
+    codesign --force --deep --sign - "${APP_BUNDLE}"
+    codesign --verify --deep --strict "${APP_BUNDLE}"
     echo "✨ Successfully created ad-hoc signed bundle: ${APP_BUNDLE}"
 else
     sign() {

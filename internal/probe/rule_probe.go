@@ -91,7 +91,7 @@ func (p *RuleProbe) Scan(ctx context.Context, cfg *config.Config) (*model.Group,
 	return group, nil
 }
 
-// ruleItem 统计规则下所有已存在目录的体积；有 clean_command 时由命令负责清理（如 go clean -cache）
+// ruleItem 统计规则下所有已存在目录的体积；clean_command 仅供人工核查。
 func ruleItem(r rules.Rule, home string, category model.Category) *model.Item {
 	item := newCacheItem(r.ID, r.Title.String(), r.Description.String(), r.ExpandPaths(home), r.MinBytes(), model.RiskLevel(r.Risk))
 	if item == nil {

@@ -42,8 +42,10 @@ func main() {
 		_ = tui.RunTUI(cfg)
 	case "scan":
 		handleScan(os.Args[2:])
-	case "clean":
-		handleClean(os.Args[2:])
+	case "plan", "clean":
+		handleClean(os.Args[2:], subcommand == "plan")
+	case "receipt":
+		handleReceipt(os.Args[2:])
 	case "analyze":
 		handleAnalyze(os.Args[2:])
 	case "rules":
@@ -69,15 +71,19 @@ func printUsage() {
 指令列表:
   tui     启动全屏交互式终端仪表盘 (默认)
   scan    扫描当前系统的可清理缓存与构建产物
-  clean   执行清理操作
+  plan    只读预览路径和计划指纹
+  receipt 查看本地清理收据与恢复提示（--id 指定收据，默认最新）
+  clean   按 --items 或 --safe 生成计划，确认后执行
   analyze 分析目录占用，按体积列出最大的子项 (默认主目录)
   rules   列出清理规则；rules check <文件> 校验规则文件
   version 查看版本信息
 
-通用参数 (scan / clean 均支持):
-  --workspace <path>    添加自定义代码工作区路径 (例如: --workspace ~/Projects, 支持多次指定)
+参数:
+  --workspace <path>    添加自定义代码工作区路径（多个路径用逗号分隔）
   --json                输出标准 JSON 格式 (供后续 SwiftUI 原生界面或脚本调用)
-  --safe                仅处理 100% 绝对安全的缓存 (跳过可重构的 target/ 目录或模拟器重置)
+  --safe                仅扫描系统维护组，清理仅含未受保护的低风险项
+  --items <ids>         plan / clean 指定扫描结果 ID，逗号分隔
+  --plan-id <sha256>    clean 复核预览指纹，仍需用户确认
   --dry-run             预演模式，仅模拟清理过程，不真正执行删除操作
 
 示例:
@@ -96,7 +102,9 @@ Usage:
 Commands:
   tui     Launch interactive fullscreen terminal dashboard (default)
   scan    Scan reclaimable caches and build artifacts
-  clean   Clean detected reclaimable resources
+  plan    Preview exact paths and a plan fingerprint
+  receipt Read a local cleanup receipt and recovery hints (--id, default latest)
+  clean   Review and approve --items or --safe
   analyze Show the largest items under a directory (default: home)
   rules   List cleanup rules; rules check <file> validates rule files
   version Show version information
@@ -104,7 +112,9 @@ Commands:
 Options:
   --workspace <path>    Add custom project workspace path (e.g. --workspace ~/Projects)
   --json                Output result in standard JSON format
-  --safe                Only scan or clean 100% safe caches (skips rebuildable targets)
+  --safe                Scan system maintenance only; clean low-risk items only
+  --items <ids>         Comma-separated scan IDs for plan / clean
+  --plan-id <sha256>    Require matching preview before user confirmation
   --dry-run             Dry-run mode, simulate cleanup without deleting data
 
 Examples:
@@ -112,7 +122,7 @@ Examples:
   dl scan                 # Scan and display terminal summary
   dl analyze ~/Library    # Find what takes up space in ~/Library
   dl scan --json          # Output machine-readable JSON
-  dl clean --safe         # Clean 100% safe caches
+  dl clean --safe         # Review system cache cleanup
   dl clean --dry-run      # Simulate cleanup`)
 	}
 }
@@ -129,7 +139,7 @@ func loadConfig() *config.Config {
 func handleScan(args []string) {
 	fs := flag.NewFlagSet("scan", flag.ExitOnError)
 	jsonMode := fs.Bool("json", false, "输出 JSON 格式")
-	safeOnly := fs.Bool("safe", false, "仅扫描绝对安全项")
+	safeOnly := fs.Bool("safe", false, "仅扫描系统维护组")
 	var workspaces string
 	fs.StringVar(&workspaces, "workspace", "", "指定扫描的工作区根目录 (多个目录用逗号隔开)")
 
@@ -165,114 +175,154 @@ func handleScan(args []string) {
 	}
 }
 
-func handleClean(args []string) {
+func handleClean(args []string, preview bool) {
 	fs := flag.NewFlagSet("clean", flag.ExitOnError)
-	safeOnly := fs.Bool("safe", false, "仅清理 100% 绝对安全项")
-	dryRun := fs.Bool("dry-run", false, "仅模拟演练，不真正删除")
-	jsonMode := fs.Bool("json", false, "输出 JSON 格式")
-	var itemsFilter string
-	fs.StringVar(&itemsFilter, "items", "", "指定要清理的 Item ID 列表 (英文逗号隔开)")
-	var workspaces string
-	fs.StringVar(&workspaces, "workspace", "", "指定工作区根目录")
-
+	safe := fs.Bool("safe", false, "仅系统缓存")
+	dry := fs.Bool("dry-run", false, "预览计划")
+	jsonMode := fs.Bool("json", false, "JSON")
+	ids := fs.String("items", "", "Item IDs")
+	workspace := fs.String("workspace", "", "Workspace roots")
+	expected := fs.String("plan-id", "", "Require matching preview digest")
+	review := fs.Bool("review", false, "Request interactive plan review")
 	_ = fs.Parse(args)
-
-	cfg := loadConfig()
-	cfg.SafeOnly = *safeOnly
-	// 快速清理只扫描系统缓存，不遍历主目录寻找工作区
-	if !cfg.SafeOnly {
-		cfg.DiscoverWorkspaces()
-	}
-	if workspaces != "" {
-		for _, w := range strings.Split(workspaces, ",") {
-			cfg.AddWorkspacePath(strings.TrimSpace(w))
-		}
-	}
-
-	ctx := context.Background()
-	eng := engine.NewEngine(cfg)
-
-	report, err := eng.Scan(ctx)
-	if err != nil {
+	preview = preview || *dry
+	fail := func(err error) {
 		if *jsonMode {
-			fmt.Printf(`{"error": %q}`+"\n", err.Error())
-		} else {
-			fmt.Fprintf(os.Stderr, "扫描出错: %v\n", err)
+			_ = json.NewEncoder(os.Stdout).Encode(map[string]string{"error": err.Error()})
 		}
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-
-	var allowedIDs map[string]bool
-	if itemsFilter != "" {
-		allowedIDs = make(map[string]bool)
-		for _, id := range strings.Split(itemsFilter, ",") {
-			allowedIDs[strings.TrimSpace(id)] = true
-		}
+	if !preview && *jsonMode && !*review && *expected == "" {
+		fail(fmt.Errorf("%s", i18n.T("JSON cleanup needs --plan-id or --review", "JSON 清理需使用 --plan-id 或 --review")))
 	}
-
-	// 收集待清理项
-	var targets []*model.Item
-	for _, grp := range report.Groups {
-		for _, item := range grp.Items {
-			if item.IsProtected {
-				continue
-			}
-			if allowedIDs != nil {
-				if !allowedIDs[item.ID] {
-					continue
-				}
-			} else if *safeOnly && item.Risk != model.RiskSafe {
-				continue
-			}
-			targets = append(targets, item)
-		}
+	if fs.NArg() != 0 || (!preview && *ids == "" && !*safe) || (preview && *expected != "") {
+		fail(fmt.Errorf("%s", i18n.T("Use plan for preview; clean requires --items or --safe", "使用 plan 预览；clean 需指定 --items 或 --safe")))
 	}
-
+	cfg := loadConfig()
+	cfg.SafeOnly = *safe
+	if !*safe {
+		cfg.DiscoverWorkspaces()
+	}
+	for _, w := range strings.Split(*workspace, ",") {
+		cfg.AddWorkspacePath(strings.TrimSpace(w))
+	}
+	ctx := context.Background()
+	report, err := engine.NewEngine(cfg).Scan(ctx)
+	if err != nil {
+		fail(err)
+	}
+	targets, err := selectItems(report, *ids, *safe)
+	if err != nil {
+		fail(err)
+	}
+	plan, err := cleaner.Prepare(ctx, targets)
+	if err != nil {
+		fail(err)
+	}
+	if *expected != "" && *expected != plan.ID {
+		fail(fmt.Errorf("%s", i18n.T("Plan mismatch; review a new preview", "计划不匹配，请重新预览")))
+	}
+	if preview {
+		if *jsonMode {
+			_ = json.NewEncoder(os.Stdout).Encode(struct {
+				*cleaner.Plan
+				Status         string   `json:"status"`
+				DryRun         bool     `json:"dry_run"`
+				FreedBytes     int64    `json:"freed_bytes"`
+				FreedFormatted string   `json:"freed_formatted"`
+				CleanedCount   int      `json:"cleaned_count"`
+				Errors         []string `json:"errors"`
+			}{plan, "preview", true, 0, model.FormatBytes(0), 0, []string{}})
+		} else {
+			fmt.Printf("%s\n%s: %s\n%s", plan.ID, i18n.T("Estimated", "预计释放"), model.FormatBytes(plan.EstimatedBytes), plan.Review())
+		}
+		return
+	}
 	if len(targets) == 0 {
 		if *jsonMode {
-			fmt.Println(`{"freed_bytes": 0, "freed_formatted": "0 B", "cleaned_count": 0, "errors": []}`)
+			fmt.Println(`{"status":"empty","cleaned_count":0,"completed_estimate_bytes":0,"volumes":[],"actions":[],"errors":[]}`)
 		} else {
-			fmt.Println("🎉 当前没有匹配的可清理项！")
+			fmt.Println(i18n.T("No eligible items", "没有符合条件的清理项"))
 		}
 		return
 	}
-
-	if *dryRun {
-		total := sumItems(targets)
-		if *jsonMode {
-			fmt.Printf(`{"freed_bytes": %d, "freed_formatted": %q, "cleaned_count": %d, "dry_run": true, "errors": []}`+"\n",
-				total, model.FormatBytes(total), len(targets))
-		} else {
-			fmt.Printf("🔍 【Dry-Run 预演模式】发现 %d 个清理项，预计释放 %s 空间:\n", len(targets), model.FormatBytes(total))
-			for _, t := range targets {
-				fmt.Printf("  • [预演跳过] %-30s %10s\n", t.Title, t.SizeFormatted)
-			}
-		}
-		return
+	r, err := plan.Execute(ctx)
+	if r == nil {
+		fail(err)
 	}
-
-	if !*jsonMode {
-		fmt.Printf("🚀 开始清理 %d 项资源，预计释放 %s 空间...\n", len(targets), model.FormatBytes(sumItems(targets)))
-	}
-	cln := cleaner.NewCleaner(false)
-	freed, count, errs := cln.CleanItems(ctx, targets)
-
 	if *jsonMode {
-		var errStrs []string
-		for _, e := range errs {
-			errStrs = append(errStrs, fmt.Sprintf("%q", e.Error()))
-		}
-		fmt.Printf(`{"freed_bytes": %d, "freed_formatted": %q, "cleaned_count": %d, "errors": [%s]}`+"\n",
-			freed, model.FormatBytes(freed), count, strings.Join(errStrs, ","))
+		_ = json.NewEncoder(os.Stdout).Encode(r)
 	} else {
-		fmt.Printf("\n✨ 清理完毕！成功处理 %d 项，释放空间: \033[1;32m%s\033[0m\n", count, model.FormatBytes(freed))
-		if len(errs) > 0 {
-			fmt.Printf("⚠️ 共有 %d 项清理失败:\n", len(errs))
-			for _, e := range errs {
-				fmt.Printf("  - %v\n", e)
+		fmt.Print(r.Details())
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func handleReceipt(args []string) {
+	fs := flag.NewFlagSet("receipt", flag.ExitOnError)
+	id := fs.String("id", "", "receipt ID")
+	asJSON := fs.Bool("json", false, "JSON")
+	_ = fs.Parse(args)
+	if fs.NArg() != 0 {
+		fs.Usage()
+		os.Exit(2)
+	}
+	r, err := cleaner.ReadReceipt(*id)
+	if err != nil {
+		if *asJSON {
+			_ = json.NewEncoder(os.Stdout).Encode(map[string]string{"error": err.Error()})
+		}
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if *asJSON {
+		_ = json.NewEncoder(os.Stdout).Encode(r)
+	} else {
+		fmt.Print(r.Details())
+	}
+}
+
+func selectItems(report *model.ScanReport, ids string, safe bool) ([]*model.Item, error) {
+	requested := map[string]bool{}
+	if ids != "" {
+		for _, raw := range strings.Split(ids, ",") {
+			id := strings.TrimSpace(raw)
+			if id == "" || requested[id] {
+				return nil, fmt.Errorf("invalid or duplicate ID: %q", id)
 			}
+			requested[id] = true
 		}
 	}
+	seen := map[string]bool{}
+	var targets []*model.Item
+	for _, g := range report.Groups {
+		for _, it := range g.Items {
+			if ids != "" && !requested[it.ID] {
+				continue
+			}
+			if seen[it.ID] {
+				return nil, fmt.Errorf("ambiguous ID: %q", it.ID)
+			}
+			seen[it.ID] = true
+			if it.IsProtected || it.Running || (safe && (it.Risk != model.RiskSafe || it.Category != model.CategorySystemCache)) {
+				if ids != "" {
+					return nil, fmt.Errorf("%s: %s %s", it.ID, i18n.T("not eligible", "不可清理"), it.ProtectReason)
+				}
+				continue
+			}
+			targets = append(targets, it)
+		}
+	}
+	for id := range requested {
+		if !seen[id] {
+			return nil, fmt.Errorf("%s: %q", i18n.T("Missing item", "找不到目标"), id)
+		}
+	}
+	return targets, nil
 }
 
 func handleAnalyze(args []string) {
@@ -391,12 +441,4 @@ func checkRuleFiles(paths []string) int {
 		return 1
 	}
 	return 0
-}
-
-func sumItems(items []*model.Item) int64 {
-	var total int64
-	for _, it := range items {
-		total += it.SizeBytes
-	}
-	return total
 }

@@ -36,6 +36,7 @@ func DefaultConfig() *Config {
 			"build",        // C++/CMake/Java/Gradle
 			".next",        // Next.js 编译产物
 			"DerivedData",  // Xcode 编译产物
+			"go-build",     // Project-local .local/cache/go-build
 		},
 		MaxDepth: 3,
 		SafeOnly: false,
@@ -49,6 +50,11 @@ func DefaultConfig() *Config {
 func (c *Config) DiscoverWorkspaces() {
 	for _, w := range AutoDiscoverWorkspaces() {
 		c.AddWorkspacePath(w)
+	}
+	for _, dir := range []string{"~/.codex/worktrees", "~/.claude/worktrees"} {
+		if isDirectory(ExpandHome(dir)) {
+			c.AddWorkspacePath(dir)
+		}
 	}
 }
 

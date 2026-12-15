@@ -199,10 +199,15 @@ public struct MenuBarPopoverView: View {
                 case .success(let freed):
                     Text(freed)
                         .font(.system(size: 21, weight: .bold, design: .rounded))
-                        .foregroundColor(.green)
-                    Text("已成功释放空间")
+                        .foregroundColor(state.lastCleanResult?.success == true ? .primary : .orange)
+                    Text(state.lastCleanResult?.success == true ? "可用空间净变化" : "请核对清理结果")
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
+                    if let path = state.lastCleanResult?.receiptPath, !path.isEmpty {
+                        Button("查看收据") {
+                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                        }.buttonStyle(.link).font(.caption)
+                    }
 
                 case .idle:
                     if state.safeReclaimableBytes > 0 {
@@ -319,7 +324,7 @@ public struct MenuBarPopoverView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!canClean && state.hasCheckedSafeClean)
-                .help(canClean ? "一键无损释放全部安全缓存" : "系统当前暂无冗余安全垃圾")
+                .help(canClean ? "核对缓存清理计划" : "没有可清理的低风险缓存")
             }
         }
     }

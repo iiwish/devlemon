@@ -230,7 +230,7 @@ public struct SettingsView: View {
                 .cornerRadius(12)
             }
 
-            Text("应用启动时已默认自动将核心引擎安装至系统终端 PATH，您可随时在 Terminal 中运行命令：")
+            Text("命令行链接安装在 ~/.local/bin，保留已有文件及其他链接。")
                 .font(.system(size: 11.5))
                 .foregroundColor(.secondary)
 
@@ -242,7 +242,7 @@ public struct SettingsView: View {
                 Text("或")
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
-                Text("$ devlemon clean")
+                Text("$ dl plan --safe")
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
                     .foregroundColor(Color(red: 1.0, green: 0.85, blue: 0.3))
                 Spacer()
@@ -277,7 +277,7 @@ public struct SettingsView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "arrow.triangle.2.circlepath")
                             .font(.system(size: 11))
-                        Text("重新链接")
+                        Text("安装链接")
                             .font(.system(size: 11, weight: .medium))
                     }
                     .padding(.horizontal, 10)
@@ -377,7 +377,7 @@ public struct SettingsView: View {
     private var footerSection: some View {
         VStack(spacing: 10) {
             HStack {
-                Text("DevLemon v0.2.17")
+                Text("DevLemon v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")")
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundColor(.primary)
 

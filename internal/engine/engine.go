@@ -88,9 +88,14 @@ func (e *Engine) Scan(ctx context.Context) (*model.ScanReport, error) {
 				return res.group.Items[i].SizeBytes > res.group.Items[j].SizeBytes
 			})
 			report.Groups = append(report.Groups, res.group)
-			report.TotalReclaimableBytes += res.group.TotalReclaimableBytes
 		}
 	}
+
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	usage, err := probe.CurrentUsage(ctx)
+	probe.ProtectReport(report, usage, err)
 
 	// 3. 稳定排序组：按优先级展示各类目
 	categoryOrder := map[model.Category]int{

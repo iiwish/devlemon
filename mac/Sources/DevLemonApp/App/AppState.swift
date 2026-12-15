@@ -37,8 +37,6 @@ public final class AppState: ObservableObject {
 
     // 清理进度细节
     @Published public var cleaningCurrentItemTitle: String = ""
-    @Published public var diskFreeBeforeClean: String = ""
-    @Published public var diskFreeAfterClean: String = ""
 
     // 选中的清理项 ID 集合
     @Published public var selectedItemIDs: Set<String> = []
@@ -129,8 +127,8 @@ public final class AppState: ObservableObject {
                 var safeBytes: Int64 = 0
                 var runningBytes: Int64 = 0
                 for grp in report.groups {
-                    for item in grp.items where !item.isProtected {
-                        if item.risk == .safe {
+                    for item in grp.items {
+                        if !item.isProtected && item.risk == .safe {
                             safeBytes += item.sizeBytes
                         } else if item.running == true {
                             runningBytes += item.sizeBytes
@@ -159,8 +157,8 @@ public final class AppState: ObservableObject {
                 let result = try await CLIBridge.shared.clean(safeOnly: true)
                 await MainActor.run {
                     self.lastCleanResult = result
-                    self.safeReclaimableBytes = 0
-                    self.quickCleanStatus = .success(result.freedFormatted)
+                    if result.success { self.safeReclaimableBytes = 0 }
+                    self.quickCleanStatus = .success(result.changeText)
                     SystemMonitor.shared.refresh()
 
                     DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
@@ -184,7 +182,6 @@ public final class AppState: ObservableObject {
         guard currentStage == .results else { return }
         guard !selectedItemIDs.isEmpty else { return }
 
-        diskFreeBeforeClean = SystemMonitor.shared.diskFreeFormatted
         currentStage = .cleaning
         errorMessage = nil
 
@@ -195,7 +192,6 @@ public final class AppState: ObservableObject {
                 let result = try await CLIBridge.shared.clean(items: targetIDs)
                 await MainActor.run {
                     SystemMonitor.shared.refresh()
-                    self.diskFreeAfterClean = SystemMonitor.shared.diskFreeFormatted
                     self.lastCleanResult = result
                     withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) {
                         self.currentStage = .cleaned
@@ -224,6 +220,7 @@ public final class AppState: ObservableObject {
 
     // MARK: - 选中逻辑
     public func toggleItemSelection(_ item: Item) {
+        guard !item.isProtected, item.running != true else { return }
         if selectedItemIDs.contains(item.id) {
             selectedItemIDs.remove(item.id)
         } else {
@@ -289,7 +286,7 @@ public final class AppState: ObservableObject {
         var total: Int64 = 0
         for grp in report.groups {
             for item in grp.items where selectedItemIDs.contains(item.id) {
-                total += item.sizeBytes
+                total += item.actualReclaimableBytes
             }
         }
         return total

@@ -118,8 +118,6 @@ public final class CLIBridge: @unchecked Sendable {
             let report = try decoder.decode(ScanReport.self, from: outputData)
             return report
         } catch {
-            let rawStr = String(data: outputData, encoding: .utf8) ?? ""
-            print("Decode ScanReport failed. Raw output: \(rawStr)")
             throw CLIBridgeError.decodingFailed(error)
         }
     }
@@ -130,11 +128,14 @@ public final class CLIBridge: @unchecked Sendable {
             throw CLIBridgeError.binaryNotFound
         }
 
-        var arguments = ["clean", "--json"]
+        // An older CLI must reject the request rather than delete without review.
+        var arguments = ["clean", "--json", "--review"]
         if let items = items, !items.isEmpty {
             arguments.append(contentsOf: ["--items", items.joined(separator: ",")])
         } else if safeOnly {
             arguments.append("--safe")
+        } else {
+            throw CLIBridgeError.executionFailed("未选择清理项目")
         }
 
         if dryRun {
@@ -147,8 +148,6 @@ public final class CLIBridge: @unchecked Sendable {
             let result = try decoder.decode(CleanResult.self, from: outputData)
             return result
         } catch {
-            let rawStr = String(data: outputData, encoding: .utf8) ?? ""
-            print("Decode CleanResult failed. Raw output: \(rawStr)")
             throw CLIBridgeError.decodingFailed(error)
         }
     }
@@ -184,7 +183,8 @@ public final class CLIBridge: @unchecked Sendable {
 
                     if wasCancelled {
                         continuation.resume(throwing: CLIBridgeError.cancelled)
-                    } else if process.terminationStatus == 0 {
+                    } else if process.terminationStatus == 0 ||
+                                (arguments.first == "clean" && (try? JSONDecoder().decode(CleanResult.self, from: data)) != nil) {
                         continuation.resume(returning: data)
                     } else {
                         let errStr = String(data: errData, encoding: .utf8) ?? "Unknown error"

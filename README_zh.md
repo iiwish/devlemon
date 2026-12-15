@@ -6,18 +6,16 @@
   </p>
   <p align="center">
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="License"></a>
-    <a href="https://golang.org"><img src="https://img.shields.io/badge/Go-1.24+-00ADD8.svg?style=flat-square&logo=go" alt="Go Version"></a>
+    <a href="https://golang.org"><img src="https://img.shields.io/badge/Go-1.26+-00ADD8.svg?style=flat-square&logo=go" alt="Go Version"></a>
     <a href="https://apple.com/macos"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg?style=flat-square&logo=apple" alt="Platform"></a>
-    <a href="https://github.com/iiwish/devlemon/releases"><img src="https://img.shields.io/badge/release-v0.2.17-emerald.svg?style=flat-square" alt="Release"></a>
+    <a href="https://github.com/iiwish/devlemon/releases"><img src="https://img.shields.io/badge/source-v0.3.0-emerald.svg?style=flat-square" alt="Source version"></a>
     <a href="#readme"><img src="https://img.shields.io/badge/alias-dl-yellow.svg?style=flat-square" alt="Alias"></a>
-    <a href="#readme"><img src="https://img.shields.io/badge/size-%3C%204MB-orange.svg?style=flat-square" alt="Binary Size"></a>
   </p>
   <p align="center">
     <a href="README.md">English</a> •
     <a href="#-快速开始">快速开始</a> •
     <a href="#-全屏交互式终端-tui">终端 TUI</a> •
-    <a href="#-核心优势与痛点">核心优势</a> •
-    <a href="#-杀手级特性">特性详解</a> •
+    <a href="#工作树混合目录与清理授权">清理计划</a> •
     <a href="#-指令速查与实战技巧">使用技巧</a> •
     <a href="#-项目路线图">路线图</a>
   </p>
@@ -44,9 +42,9 @@ brew install iiwish/tap/devlemon
 dl
 ```
 
-也可以通过 `go install` 安装：
+也可以在仓库根目录构建（Go 1.26+，Linux 需要 lsof）。使用 `./devlemon` 替代下文的 `dl`：
 ```bash
-go install github.com/iiwish/devlemon/cmd/devlemon@latest
+go build -o devlemon ./cmd/devlemon
 ```
 
 ### 3. 常用速查命令
@@ -56,7 +54,8 @@ go install github.com/iiwish/devlemon/cmd/devlemon@latest
 | **`dl`** 或 `devlemon` | 启动全屏交互式 Bubble Tea 终端仪表盘 (默认) |
 | **`dl scan`** | 快速扫描并输出格式化摘要报告 |
 | **`dl scan --json`** | 输出标准 JSON 格式 (供脚本调用或原生 GUI 渲染) |
-| **`dl clean --safe`** | 一键安全清理 100% 绝对安全的缓存与包管理器文件 |
+| **`dl plan --items <ID> --json`** | 查看指定项目的具体路径、风险、估算及计划指纹 |
+| **`dl clean --safe`** | 核对系统维护组低风险项，确认后执行 |
 | **`dl clean --dry-run`** | 预演模式，仅模拟清理过程，不真正删除任何文件 |
 | **`dl analyze ~/Library`** | 分析目录占用，按体积列出最大的子项（默认主目录） |
 
@@ -69,9 +68,9 @@ make run-app  # 一键启动运行原生客户端
 
 原生 App 亮点：
 - 🍋 **状态栏常驻监测**：超平滑贝塞尔波形网速曲线、CPU/内存/磁盘精准度量。
-- ⚡️ **快捷一键安全清理**：下拉菜单常驻安全垃圾快速检测与毫秒级释放，日常维护零打扰。
+- ⚡️ **快速核对**：从菜单栏查看系统缓存并确认计划。
 - 📱 **应用垃圾与缓存深探**：覆盖 Xcode、VSCode、微信、企业微信、飞书、钉钉及主流音乐客户端临时缓存，严格物理隔离保护聊天记录与关键凭证。
-- 🛡️ **保守预选策略**：默认仅勾选完全绝对安全的系统维护缓存，应用与工程依赖由用户知情按需选定，告别误删恐惧。
+- 🛡️ **保守预选策略**：默认仅勾选低风险系统维护缓存，应用与工程依赖由用户知情按需选定，告别误删恐惧。
 - 🔍 **动态搜索与体积排序**：支持关键字即时筛选，一键按占用空间倒序排列，快速擒获磁盘黑洞。
 - 🔒 **100% 本地离线运行**：零遥测、零数据回传、包含 Apple Privacy Manifest，详见 [隐私政策 (PRIVACY.md)](PRIVACY.md)。
 
@@ -96,86 +95,34 @@ make run-app  # 一键启动运行原生客户端
 
 ## 🖥️ 全屏交互式终端 TUI
 
-基于 [Bubble Tea](https://github.com/charmbracelet/bubbletea) 深度打造，兼顾美观与极客操控感：
+运行 `dl`，按 Tab 切换分组，空格选择项目，D 预演，Enter 请求确认。受保护项显示保护原因。可通过 `DEVLEMON_LANG=en` 或 `DEVLEMON_LANG=zh` 选择界面语言。
 
-```text
-┌────────────────────────────────────────────────────────────────────────┐
-│ 🍋 DevLemon v0.2.2                                                     │
-│ 磁盘总容量: 460.38 GB  |  已用: 418.51 GB  |  可用: 41.88 GB [90%]      │
-│ 已选: 12 项 / 34.20 GB  |  条目位置: [1 / 48]  |  按 [Tab] 在分类间跳转  │
-└────────────────────────────────────────────────────────────────────────┘
+## 工作树、混合目录与清理授权
 
- 🐳 Docker / OrbStack 容器资源
-  [✓] Docker BuildKit 构建缓存                 12.40 GB  [安全]
-  [✓] 未使用的 Docker 镜像                      4.10 GB  [安全]
-  [ ] 未挂载的 Docker 孤立数据卷                 8.50 GB  [谨慎]
+运行清理示例前，请用 `dl help` 确认当前版本包含 `plan`。可使用 `go build -o devlemon ./cmd/devlemon` 从源码构建，以 `./devlemon` 替换示例中的 `dl`。
 
- 🛠️ iOS 模拟器环境（带运行态避让保护）
-  🔒  模拟器: iPhone 16 Pro (Booted)            3.80 GB  [保护]
-  [ ] 已关机设备: iPhone 15 Pro                 2.75 GB  [谨慎]
+扫描范围包括自动发现和指定的工作区、Codex 与 Claude 工作树、工作区中 Git 注册的关联检出目录。工作树本身不是清理目标。`worktree` 标识所属检出目录，`is_protected` 和 `protect_reason` 标识不可选项及原因。
 
- 📦 开发语言与包管理器缓存
-  [✓] Go 编译中间缓存                           1.91 GB  [安全]
-  [✓] npm 离线安装包缓存                        3.55 GB  [安全]
-  [✓] Python uv 高速包缓存                      2.40 GB  [安全]
+DevLemon 单列可识别的编译子目录，保留混合目录里的未核实内容。Git 已跟踪文件、部分模型、数据库、录音和发布归档触发保护。目录修改时间只供参考。文件占用检测依赖当前用户可见的进程和 `lsof`；检测失败时禁止执行。命令范围无法限定到文件的项目仅供人工核查，包括 Docker prune、模拟器抹除和清空废纸篓。
 
- 📂 项目构建产物与依赖（自动聚类嗅探）
-  [✓] my-rust-app / target                      8.02 GB  [重构]
-  [✓] frontend-web / node_modules               4.12 GB  [重构]
-    ▼ ... 向下滚动查看更多项目 (还有 38 项，按 Tab 直接跳转) ...
-
- ────────────────────────────────────────────────────────────────────────
- [Space] 切换选中 | [Tab] 分类跳转 | [A] 全选安全项 | [Enter] 一键清理 | [Q] 退出
+```bash
+dl scan --json
+dl plan --items "$IDS" --json
+dl clean --items "$IDS" --plan-id "$PLAN_ID" --json
 ```
 
-* **自适应动态视口**：根据当前终端窗口高度动态计算展示条目，包含滚动指示（`▲` / `▼`）与实时位置指示。
-* **`Tab` 跨分类极速跳跃**：按下 **`Tab`** / **`Shift+Tab`** 可在各大类（Docker、模拟器、系统缓存、代码构建）之间瞬间跳跃。
-* **高响应动态动效**：扫描与清理全程带呼吸式点阵 Spinner 动态反馈。
-* **中英双语智能自适应**：默认使用英文；在中文系统环境下自动切换为全中文（亦可通过 `DEVLEMON_LANG=zh` / `DEVLEMON_LANG=en` 显式指定）。
+`IDS` 是逗号分隔的扫描结果 ID，`PLAN_ID` 来自预览的 `plan_id`。每次调用使用相同的工作区参数。CLI 从本地扫描重建计划，不接受外部删除路径。JSON 清理需要指纹，或使用 `--review` 直接请求交互核对。指纹不代表授权。
 
----
+macOS 上 CLI、TUI 和客户端均显示包含具体路径的确认框，默认取消。确认后复核文件元数据与占用情况，计划在本次交互开始后十分钟内有效。清理不修改系统快照。空间为估算值，受共享块和快照影响。占用检查是时间点快照，并非持续锁；执行期间如发生错误，已删除的文件不能自动回滚。请先停止相关构建。
 
-## 🌟 杀手级特性
 
-### 🛡️ 1. 运行态避让保护（Active State Shield）
-在执行清理前感知系统运行状态：
-* **iOS 模拟器**：实时解析 `xcrun simctl`，对任何处于 `Booted`（运行中）的测试机**强制加锁保护**，绝不中断正在进行的 App 测试；仅精准清理处于 `Shutdown` 状态的历史设备。
-* **容器服务**：保护正在运行中容器所引用的镜像与持久化卷。
+## 空间核算与清理收据
 
-### 🧠 2. 零配置工作区聚类嗅探（Repository Clustering Sniffer）
-您无需繁琐配置 `--workspace ~/your-folder`。
-DevLemon 能够在 5 毫秒内浅层扫描用户目录，基于现代工程签名（`.git`, `Cargo.toml`, `package.json`, `go.mod`, `Package.swift` 等）自动将代码根目录聚类识别出来。
+扫描结果是初筛估算。计划按设备和 inode 去重计算普通文件逻辑大小与分配块；存在计划外硬链接的文件不计入预计回收量。APFS 克隆、快照和其他写入会影响实际结果。
 
-### ⚡ 3. 16 并发协程体积计算池
-目录收集与磁盘大小统计完全异步解耦。面对数十个包含数万微小文件的深度目录（如前端巨型 `node_modules` 与 Rust `target/`），16 协程并发在数秒内极速统计完毕。
+用户授权后，执行记录按目标路径保存在 `~/.local/state/devlemon/receipts/`。使用 `dl receipt` 查看最近一份，或用 `dl receipt --id "$RECEIPT_ID" --json` 指定收据。`actions[].results` 区分已删除、部分完成、失败和待执行路径。中断时的进行中记录不能证明成功。`completed_estimate_bytes` 仅含完整完成项的估算；`volumes[].net_available_bytes` 为各卷实际可用空间净变化，可为负数，无法测量时为 null。共享空间的卷不可直接相加。恢复建议仅供参考，不会自动执行。
 
-### ⏳ 4. 项目休眠度评分（Project Dormancy Scoring）
-不是所有的构建输出都应该直接抹掉。DevLemon 自动计算项目的最后更新天数：
-* 休眠 $\ge 7$ 天的项目 $\rightarrow$ 标记为 **安全可重构项**。
-* 当天仍在活跃开发的项目 $\rightarrow$ 增加友好提示，避免无意义的重新全量编译耗时。
-
-### 🍏 5. APFS 本地快照联动释放
-macOS 上删除了大文件后经常发现剩余空间没变，原因是 Time Machine 本地快照锁死了磁盘块。DevLemon 在清理后会自动向系统发起安全的快照 Thinning 请求，真正把物理磁盘空间还给系统。
-
----
-
-## 🆚 为什么选择 DevLemon？
-
-| 功能维度 | CleanMyMac | ncdu / dust | npkill / cargo-sweep | 🍋 **DevLemon (`dl`)** |
-| :--- | :---: | :---: | :---: | :---: |
-| **专为开发者设计** | ❌ 否 | ❌ 通用工具 | 🟡 单一语言工具 | 🟢 **原生深度支持** |
-| **Docker BuildKit 与匿名卷透视** | ❌ 盲区 | ❌ 盲区 | ❌ 盲区 | 🟢 **深度解析与释放** |
-| **iOS 模拟器运行态保护** | ❌ 粗暴/危险 | ❌ 盲区 | ❌ 无 | 🟢 **零中断测试保护** |
-| **零配置代码工作区发现** | ❌ 否 | ❌ 需手动指定 | ❌ 需手动指定 | 🟢 **5ms 自动聚类识别** |
-| **项目休眠度天数评分** | ❌ 否 | ❌ 否 | 🟡 部分支持 | 🟢 **智能冷热区分** |
-| **极简短命令** | ❌ 无 | ❌ 无 | ❌ 无 | 🟢 **`dl` 随处可用** |
-| **全屏现代终端 TUI** | ❌ 纯 GUI | 🟡 单色黑白 | 🟡 单一树形 | 🟢 **Bubble Tea 炫酷 TUI** |
-| **中英语言自动自适应** | ❌ 商店绑定 | ❌ 仅英文 | ❌ 仅英文 | 🟢 **系统环境智能识别** |
-| **二进制体积** | ~200MB App | <5MB | ~100MB Node | **< 4MB 静态二进制** |
-| **后台驻留 / 隐私上报** | ❌ 臃肿常驻 | 🟢 无 | 🟢 无 | 🟢 **零常驻守护进程** |
-| **APFS 快照自动释放联动** | ❌ 否 | ❌ 否 | ❌ 否 | 🟢 **自动释放** |
-
----
+[官方只读 Skill](skills/devlemon/SKILL.md) 支持 Codex 和 Claude Code。将整个 `skills/devlemon` 目录安装到 `~/.codex/skills/` 或 `~/.claude/skills/`，保留已有自定义文件。使用帮助中同时包含 `plan`、`receipt` 的可信 CLI。Skill 仅扫描、预览和核查收据，不执行删除。
 
 ## 📖 指令速查与实战技巧
 
@@ -189,8 +136,8 @@ dl
 dl scan
 ```
 
-### 3. 一键安全清理
-仅清理 100% 绝对安全的编译下载缓存，跳过本地可重构代码构建与模拟器重置：
+### 3. 核对低风险缓存
+仅选择系统维护组内的低风险且未受保护项：
 ```bash
 dl clean --safe
 ```
@@ -259,7 +206,7 @@ rules:
 
 ## 🗺️ 项目路线图
 
-- [x] 超高性能 Go 核心引擎（< 4MB 独立二进制）
+- [x] 超高性能 Go 核心引擎
 - [x] Docker BuildKit 编译缓存与孤立数据卷分析
 - [x] iOS 模拟器运行态避让保护（Active State Shield）
 - [x] 零配置代码工程自动聚类嗅探器
