@@ -153,7 +153,7 @@ public struct ScanReport: Codable {
     }
 }
 
-public struct VolumeChange: Codable {
+public struct VolumeChange: Codable, Equatable {
     public let device: UInt64
     public let before: Int64?
     public let after: Int64?
@@ -173,7 +173,39 @@ public struct VolumeChange: Codable {
     }
 }
 
-public struct CleanResult: Codable {
+enum CleanupOutcome: Equatable {
+    case completed, partial, failed, empty, unverified
+
+    var title: String {
+        switch self {
+        case .completed: return "清理完成"
+        case .partial: return "部分完成"
+        case .failed: return "清理失败"
+        case .empty: return "无可清理项"
+        case .unverified: return "结果待核对"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .completed: return "checkmark.circle.fill"
+        case .failed: return "xmark.circle.fill"
+        case .empty: return "info.circle"
+        case .partial, .unverified: return "exclamationmark.triangle.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .completed: return .green
+        case .failed: return .red
+        case .empty: return .secondary
+        case .partial, .unverified: return .orange
+        }
+    }
+}
+
+public struct CleanResult: Codable, Equatable {
     public let status: String
     public let completedEstimate: Int64?
     public let receiptPath: String?
@@ -188,11 +220,20 @@ public struct CleanResult: Codable {
         case cleanedCount = "cleaned_count"
     }
 
-    public var success: Bool { status == "completed" && errors?.isEmpty != false }
+    var outcome: CleanupOutcome {
+        switch status {
+        case "completed": return errors?.isEmpty == false ? .unverified : .completed
+        case "partial": return .partial
+        case "failed": return .failed
+        case "empty": return .empty
+        default: return .unverified
+        }
+    }
+
+    public var success: Bool { outcome == .completed }
 
     public var changeText: String {
-        if status == "empty" { return "无可清理项" }
-        guard success else { return status == "partial" ? "部分完成" : "未完成" }
+        guard success else { return outcome.title }
         guard let volumes, !volumes.isEmpty else { return "未能测量" }
         return volumes.count == 1 ? volumes[0].changeText : "\(volumes.count) 个卷"
     }

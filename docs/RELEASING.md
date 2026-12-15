@@ -95,6 +95,7 @@ gh secret set NOTARY_PASSWORD
 ```bash
 go vet ./...
 go test -race -count=1 ./...
+swift test --package-path mac
 DEVLEMON_SIGN_IDENTITY=- bash mac/scripts/build_app.sh
 bash scripts/check_candidate.sh --app
 DEVLEMON_TEST_DIALOGS=1 go test -count=1 -v -run '^TestNativeApproval$' ./internal/cleaner

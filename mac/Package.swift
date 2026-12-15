@@ -22,6 +22,10 @@ let package = Package(
                 .product(name: "Sparkle", package: "Sparkle")
             ],
             path: "Sources/DevLemonApp"
+        ),
+        .testTarget(
+            name: "DevLemonAppTests",
+            dependencies: ["DevLemonApp"]
         )
     ]
 )

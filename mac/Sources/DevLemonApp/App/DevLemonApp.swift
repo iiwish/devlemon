@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // 启动时直接打开主窗口
         WindowManager.shared.showMainWindow()
+        Task { await AppState.shared.checkLastReceipt() }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

@@ -122,6 +122,15 @@ public final class CLIBridge: @unchecked Sendable {
         }
     }
 
+    func latestPendingReceipt() async -> PendingReceipt? {
+        // Automatic startup checks must never run a binary from PATH.
+        let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/devlemon")
+        guard FileManager.default.isExecutableFile(atPath: helper.path),
+              let data = try? await runProcess(binaryPath: helper.path, arguments: ["receipt", "--json"])
+        else { return nil }
+        return PendingReceipt(data: data)
+    }
+
     /// 执行清理任务
     public func clean(items: [String]? = nil, safeOnly: Bool = false, dryRun: Bool = false) async throws -> CleanResult {
         guard let binaryPath = resolveBinaryPath() else {
@@ -165,9 +174,11 @@ public final class CLIBridge: @unchecked Sendable {
                 process.standardOutput = stdoutPipe
                 process.standardError = stderrPipe
 
-                self.processLock.lock()
-                self.runningProcesses[taskID] = process
-                self.processLock.unlock()
+                if arguments.first != "receipt" {
+                    self.processLock.lock()
+                    self.runningProcesses[taskID] = process
+                    self.processLock.unlock()
+                }
 
                 do {
                     try process.run()

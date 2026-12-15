@@ -12,13 +12,13 @@ public struct CleanSuccessView: View {
         VStack(spacing: 18) {
             Spacer()
             if let result = state.lastCleanResult {
-                Image(systemName: result.success ? "checkmark.circle" : "info.circle")
+                Image(systemName: result.outcome.icon)
                     .font(.system(size: 54, weight: .medium))
-                    .foregroundColor(result.success ? .green : .orange)
+                    .foregroundColor(result.outcome.tint)
                     .scaleEffect(checkmarkScale)
 
                 VStack(spacing: 8) {
-                    Text(result.success ? "清理完成" : result.changeText)
+                    Text(result.outcome.title)
                         .font(.system(size: 24, weight: .bold, design: .rounded))
                     Text("已完成 \(result.cleanedCount) 项，完成项预计回收 \(ByteFormatter.format(result.completedEstimate ?? 0))")
                         .foregroundColor(.secondary)

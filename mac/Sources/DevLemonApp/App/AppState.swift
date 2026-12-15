@@ -13,7 +13,8 @@ public enum AppStage {
 public enum QuickCleanStatus: Equatable {
     case idle
     case cleaning
-    case success(String)
+    case result(CleanResult)
+    case unavailable(String)
 }
 
 public final class AppState: ObservableObject {
@@ -22,6 +23,8 @@ public final class AppState: ObservableObject {
     @Published public var currentStage: AppStage = .idle
     @Published public var scanReport: ScanReport?
     @Published public var lastCleanResult: CleanResult?
+    @Published private(set) var pendingReceipt: PendingReceipt?
+    private var dismissedReceipt: URL?
     @Published public var errorMessage: String?
 
     // 快捷清理状态 (用于下拉菜单快捷卡片)
@@ -51,12 +54,24 @@ public final class AppState: ObservableObject {
 
     private var scanSimulationTimer: AnyCancellable?
 
-    private init() {}
+    init() {}
+
+    @MainActor
+    func checkLastReceipt(load: () async -> PendingReceipt? = { await CLIBridge.shared.latestPendingReceipt() }) async {
+        guard let receipt = await load(), receipt.file != dismissedReceipt else { return }
+        pendingReceipt = receipt
+    }
+
+    @MainActor
+    func dismissPendingReceipt() {
+        dismissedReceipt = pendingReceipt?.file
+        pendingReceipt = nil
+    }
 
     /// 触发全面深度扫描
     @MainActor
     public func startScan(safeOnly: Bool = false) {
-        guard currentStage != .scanning && currentStage != .cleaning else { return }
+        guard currentStage != .scanning && currentStage != .cleaning && quickCleanStatus != .cleaning else { return }
 
         currentStage = .scanning
         errorMessage = nil
@@ -146,32 +161,33 @@ public final class AppState: ObservableObject {
         }
     }
 
-    /// 下拉菜单一键极速安全清理 (只清理绝对安全的临时缓存与垃圾)
+    @MainActor
+    func finishQuickClean(_ result: CleanResult) {
+        // Keep this receipt separate from the full scan's result window.
+        quickCleanStatus = .result(result)
+        if result.success || result.outcome == .empty { safeReclaimableBytes = 0 }
+    }
+
+    @MainActor
+    func dismissQuickResult() {
+        guard quickCleanStatus != .cleaning else { return }
+        quickCleanStatus = .idle
+        refreshSafeReclaimableSize()
+    }
+
     @MainActor
     public func startQuickClean() {
-        guard quickCleanStatus != .cleaning && currentStage != .scanning && currentStage != .cleaning else { return }
+        guard quickCleanStatus == .idle && currentStage != .scanning && currentStage != .cleaning else { return }
         quickCleanStatus = .cleaning
 
         Task {
             do {
                 let result = try await CLIBridge.shared.clean(safeOnly: true)
-                await MainActor.run {
-                    self.lastCleanResult = result
-                    if result.success { self.safeReclaimableBytes = 0 }
-                    self.quickCleanStatus = .success(result.changeText)
-                    SystemMonitor.shared.refresh()
-
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
-                        if case .success = self.quickCleanStatus {
-                            self.quickCleanStatus = .idle
-                        }
-                    }
-                }
+                finishQuickClean(result)
+                SystemMonitor.shared.refresh()
             } catch {
-                await MainActor.run {
-                    self.quickCleanStatus = .idle
-                    self.errorMessage = error.localizedDescription
-                }
+                quickCleanStatus = .unavailable(error.localizedDescription)
+                await checkLastReceipt()
             }
         }
     }
@@ -179,7 +195,7 @@ public final class AppState: ObservableObject {
     /// 触发清理
     @MainActor
     public func startClean() {
-        guard currentStage == .results else { return }
+        guard currentStage == .results && quickCleanStatus != .cleaning else { return }
         guard !selectedItemIDs.isEmpty else { return }
 
         currentStage = .cleaning
@@ -202,6 +218,7 @@ public final class AppState: ObservableObject {
                     self.errorMessage = error.localizedDescription
                     self.currentStage = .results
                 }
+                await checkLastReceipt()
             }
         }
     }

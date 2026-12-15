@@ -38,5 +38,6 @@ jobs:
       - name: Build and verify local Mac bundle
         if: runner.os == 'macOS'
         run: |
+          swift test --package-path mac
           bash mac/scripts/build_app.sh
           bash scripts/check_candidate.sh --app
