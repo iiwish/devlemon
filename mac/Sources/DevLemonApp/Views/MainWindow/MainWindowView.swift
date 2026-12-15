@@ -25,6 +25,10 @@ public struct MainWindowView: View {
             VStack(spacing: 0) {
                 // 与系统红黄绿交通灯处于同一水平行的单行标题栏 (彻底消除多余空行)
                 topInlineBar
+                if let receipt = state.pendingReceipt {
+                    PendingReceiptNotice(receipt: receipt, dismiss: state.dismissPendingReceipt)
+                        .padding(.horizontal, 16)
+                }
 
                 // 内容切换区
                 switch state.currentStage {
@@ -139,13 +143,13 @@ public struct MainWindowView: View {
                     Text("雷达扫描")
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundColor(.yellow.opacity(0.9))
-                } else if state.currentStage == .cleaned {
+                } else if state.currentStage == .cleaned, let result = state.lastCleanResult {
                     Text("›")
                         .font(.system(size: 11))
                         .foregroundColor(.secondary.opacity(0.5))
-                    Text("清理完成")
+                    Text(result.outcome.title)
                         .font(.system(size: 11.5, weight: .medium))
-                        .foregroundColor(.green.opacity(0.9))
+                        .foregroundColor(result.outcome.tint)
                 }
             }
 

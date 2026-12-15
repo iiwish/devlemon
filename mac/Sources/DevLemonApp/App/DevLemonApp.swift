@@ -15,11 +15,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        // 自动检测并安装/同步终端 CLI 软链接 (免去用户手动配置)
-        CLIInstaller.shared.autoInstallIfNeeded()
-
         // 启动时直接打开主窗口
         WindowManager.shared.showMainWindow()
+        Task { await AppState.shared.checkLastReceipt() }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

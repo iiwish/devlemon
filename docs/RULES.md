@@ -24,7 +24,7 @@ rules:
       - "~/Library/Caches/my-tool"
     risk: rebuildable          # safe / rebuildable / caution
     min_size: 10MB             # 小于该体积不显示，默认 10MB
-    clean_command: ["my-tool", "cache", "clean"]   # 可选：用命令代替直接删除目录
+    clean_command: ["my-tool", "cache", "clean"]   # 可选：仅供人工核查，不自动执行
     os: [darwin]               # 可选：仅在指定系统上生效（darwin / linux）
 ```
 
@@ -38,7 +38,7 @@ rules:
 | `paths` | ✅ | 目录列表，见下方路径规则；不存在的目录自动忽略 |
 | `risk` | ✅ | `safe`：无副作用；`rebuildable`：可自动重建，但需要重新下载或编译；`caution`：可能含用户数据，需逐项确认 |
 | `min_size` | | 低于该体积不列出，如 `512KB`、`10MB`、`1GB`，默认 `10MB` |
-| `clean_command` | | 清理时执行的命令（不经过 shell），如 `["go", "clean", "-cache"]` |
+| `clean_command` | | 命令作用范围无法绑定到文件快照；此类规则只显示在扫描报告中，不计入可释放空间 |
 | `os` | | 适用的系统，省略表示所有系统 |
 | `enabled` | | 设为 `false` 可禁用同 ID 的规则 |
 

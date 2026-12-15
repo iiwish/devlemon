@@ -284,11 +284,16 @@ func androidUnusedSystemImages(sdk string, used map[string]bool) []*model.Item {
 				if modifiedWithin(dir, toolchainMinIdle) {
 					continue
 				}
-				items = append(items, newCacheItem("android_sysimg_"+strings.ReplaceAll(rel, "/", "_"),
+				item := newCacheItem("android_sysimg_"+strings.ReplaceAll(rel, "/", "_"),
 					fmt.Sprintf("%s (%s / %s / %s)", i18n.T("Unused Android System Image", "未使用的 Android 系统镜像"), api.Name(), tag.Name(), abi.Name()),
 					i18n.T("Emulator system image not used by any Android Virtual Device. Re-download it from Android Studio's SDK Manager when you create an emulator with it.",
 						"没有任何 Android 模拟器 (AVD) 使用的系统镜像；以后创建模拟器时可在 Android Studio 的 SDK Manager 中重新下载"),
-					[]string{dir}, 100*1024*1024, model.RiskRebuildable))
+					[]string{dir}, 100*1024*1024, model.RiskRebuildable)
+				if item != nil {
+					// 删除后顺带清理变空的 <api>/<tag> 目录，保留 system-images 本身
+					item.PruneEmptyUpTo = base
+					items = append(items, item)
+				}
 			}
 		}
 	}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "DevLemon"
+  short_description: "Review developer disk usage and local cleanup receipts"
+  default_prompt: "Use $devlemon to audit developer caches, explain what is protected and preview a small batch without deleting anything."

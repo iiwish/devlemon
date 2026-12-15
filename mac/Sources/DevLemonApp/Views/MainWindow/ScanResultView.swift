@@ -440,10 +440,35 @@ fileprivate struct ItemRowView: View {
                         .foregroundColor(item.isProtected ? .secondary : .primary)
                         .lineLimit(1)
 
-                    RiskBadge(risk: item.risk)
+                    if !item.isProtected { RiskBadge(risk: item.risk) }
+                    if let root = item.worktree {
+                        Text("Worktree").font(.caption2).foregroundColor(.secondary).help(root)
+                    }
+
+                    if let pkg = item.packageManager, !pkg.isEmpty {
+                        if item.isSharedStorage == true {
+                            Text("\(pkg) 共享")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundColor(.cyan)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1)
+                                .background(Color.cyan.opacity(0.18))
+                                .cornerRadius(3)
+                                .help("可能与全局 Store 共享数据块，估算主要计入本地缓存")
+                        } else {
+                            Text(pkg)
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundColor(.green)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1)
+                                .background(Color.green.opacity(0.18))
+                                .cornerRadius(3)
+                                .help("依赖目录的大小不等于实际可释放空间")
+                        }
+                    }
 
                     if item.isProtected {
-                        Text("运行保护")
+                        Text(item.running == true ? "使用中" : "受保护")
                             .font(.system(size: 9, weight: .medium))
                             .foregroundColor(.secondary)
                             .padding(.horizontal, 4)
@@ -458,6 +483,9 @@ fileprivate struct ItemRowView: View {
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundColor(.secondary.opacity(0.7))
                         .lineLimit(1)
+                }
+                if let reason = item.protectReason, item.isProtected {
+                    Text(reason).font(.caption2).foregroundColor(.secondary).lineLimit(2).help(reason)
                 }
             }
 
@@ -483,9 +511,18 @@ fileprivate struct ItemRowView: View {
             }
 
             // Size
-            Text(item.sizeFormatted)
-                .font(.system(size: 12, weight: .medium, design: .monospaced))
-                .foregroundColor(item.isProtected ? .secondary.opacity(0.5) : .primary)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(item.sizeFormatted)
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .foregroundColor(item.isProtected ? .secondary.opacity(0.5) : .primary)
+
+                if item.isSharedStorage == true {
+                    Text("共享存储")
+                        .font(.system(size: 9))
+                        .foregroundColor(.cyan.opacity(0.9))
+                        .help("显示名义大小，实际释放量可能更小")
+                }
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)

@@ -55,13 +55,53 @@ type Item struct {
 	IsProtected   bool   `json:"is_protected"`
 	ProtectReason string `json:"protect_reason,omitempty"`
 	// Running 所属应用运行中，因此不进入快速清理（UI 据此提示被跳过的体积）
-	Running bool `json:"running,omitempty"`
+	Running  bool   `json:"running,omitempty"`
+	Worktree string `json:"worktree,omitempty"`
 
 	// 清理动作定义
 	CleanType    CleanType `json:"clean_type"`
 	CleanPath    string    `json:"clean_path,omitempty"`
 	CleanCommand []string  `json:"clean_command,omitempty"`
 	CleanPaths   []string  `json:"clean_paths,omitempty"`
+	// PruneEmptyUpTo 删除路径后，逐层删除因此变空的上级目录，直到该目录为止（不含该目录本身）；为空表示不处理
+	PruneEmptyUpTo string `json:"prune_empty_up_to,omitempty"`
+
+	// 依赖包管理器与存储属性（针对 node_modules 等共享/克隆依赖）
+	PackageManager   string `json:"package_manager,omitempty"`   // "pnpm", "npm", "yarn", "bun" 等
+	IsSharedStorage  bool   `json:"is_shared_storage,omitempty"` // 是否与全局存储共享底层数据块（如 pnpm CoW 克隆）
+	ReclaimableBytes int64  `json:"reclaimable_bytes,omitempty"` // 预估删除后实际可释放的物理磁盘字节数
+}
+
+// ReclaimableSize 返回该项在删除后实际预估能释放的物理磁盘字节数。
+// 对于 pnpm 等与全局 Store 共享 APFS 克隆块的依赖项，返回其独占缓存体积（而非名义总体积）；
+// 对于传统独占文件，返回其实际占用体积 SizeBytes。
+func (it *Item) ReclaimableSize() int64 {
+	if it.IsProtected || it.Running {
+		return 0
+	}
+	if it.ReclaimableBytes > 0 {
+		return it.ReclaimableBytes
+	}
+	if it.IsSharedStorage {
+		return 0
+	}
+	return it.SizeBytes
+}
+
+func (it *Item) RemovalPaths() []string {
+	switch it.CleanType {
+	case CleanTypeRemovePath:
+		return []string{it.CleanPath}
+	case CleanTypeRemovePaths:
+		return it.CleanPaths
+	}
+	return nil
+}
+
+func (it *Item) Protect(reason string) {
+	it.IsProtected = true
+	it.ProtectReason = reason
+	it.ReclaimableBytes = 0
 }
 
 // Group 归类组

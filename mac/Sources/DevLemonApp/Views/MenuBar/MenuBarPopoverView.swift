@@ -62,7 +62,11 @@ public struct MenuBarPopoverView: View {
                 }
             }
 
-            // MARK: - 2. 核心快速清理看板 (仿腾讯柠檬清理设计)
+            if let receipt = state.pendingReceipt {
+                PendingReceiptNotice(receipt: receipt, dismiss: state.dismissPendingReceipt)
+            }
+
+            // MARK: - 2. 快速清理
             quickCleanCard
 
             // MARK: - 3. 三大硬件指标微卡片 (点击可联动系统活动监视器)
@@ -196,13 +200,24 @@ public struct MenuBarPopoverView: View {
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
 
-                case .success(let freed):
-                    Text(freed)
-                        .font(.system(size: 21, weight: .bold, design: .rounded))
-                        .foregroundColor(.green)
-                    Text("已成功释放空间")
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
+                case .result(let result):
+                    Label(result.outcome.title, systemImage: result.outcome.icon)
+                        .font(.headline)
+                        .foregroundColor(result.outcome.tint)
+                    if result.success {
+                        Text("可用空间净变化：\(result.changeText)").font(.caption)
+                    } else if let message = result.errors?.first {
+                        Text(message).font(.caption).lineLimit(2).help(message)
+                    }
+                    if let path = result.receiptPath, !path.isEmpty {
+                        Button("查看收据") {
+                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                        }.buttonStyle(.link).font(.caption)
+                    }
+                case .unavailable(let message):
+                    Label("未收到清理结果", systemImage: "info.circle")
+                        .font(.headline).foregroundColor(.orange)
+                    Text(message).font(.caption).lineLimit(2).help(message)
 
                 case .idle:
                     if state.safeReclaimableBytes > 0 {
@@ -271,18 +286,15 @@ public struct MenuBarPopoverView: View {
                     .background(Color.white.opacity(0.08))
                     .cornerRadius(6)
 
-            case .success:
-                HStack(spacing: 3) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .bold))
-                    Text("已完成")
-                        .font(.system(size: 12, weight: .semibold))
+            case .result, .unavailable:
+                Button {
+                    state.dismissQuickResult()
+                } label: {
+                    Image(systemName: "xmark").frame(width: 24, height: 24)
                 }
-                .foregroundColor(.green)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Color.green.opacity(0.12))
-                .cornerRadius(6)
+                .buttonStyle(.plain)
+                .accessibilityLabel("关闭清理结果")
+                .help("关闭清理结果并刷新缓存大小")
 
             case .idle:
                 let canClean = state.safeReclaimableBytes > 0
@@ -319,7 +331,7 @@ public struct MenuBarPopoverView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!canClean && state.hasCheckedSafeClean)
-                .help(canClean ? "一键无损释放全部安全缓存" : "系统当前暂无冗余安全垃圾")
+                .help(canClean ? "核对缓存清理计划" : "没有可清理的低风险缓存")
             }
         }
     }

@@ -13,7 +13,6 @@ rules:
       - "~/Library/Caches/go-build"
     risk: rebuildable
     min_size: 10MB
-    clean_command: ["go", "clean", "-cache"]
 
   - id: go_mod_cache
     title:
@@ -33,13 +32,24 @@ rules:
       en: "npm Package Cache"
       zh: "npm 离线安装包缓存"
     description:
-      en: "Global npm tarball cache (~/.npm), safe to purge"
-      zh: "npm 全局安装包缓存 (~/.npm)，按需重新拉取"
+      en: "Downloaded npm packages"
+      zh: "npm 下载缓存"
     paths:
-      - "~/.npm"
+      - "~/.npm/_cacache"
     risk: rebuildable
     min_size: 10MB
-    clean_command: ["npm", "cache", "clean", "--force"]
+
+  - id: npx_cache
+    title:
+      en: "npx Temporary Packages"
+      zh: "npx 临时依赖"
+    description:
+      en: "Temporary packages downloaded by npx"
+      zh: "npx 按需下载的临时依赖"
+    paths:
+      - "~/.npm/_npx"
+    risk: rebuildable
+    min_size: 10MB
 
   - id: pnpm_cache
     title:

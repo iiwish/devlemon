@@ -1,12 +1,12 @@
 # 发版指南
 
-推送 `v*` 标签后，[release.yml](../.github/workflows/release.yml) 会自动完成：
+推送 `v*` 标签会触发 [release.yml](../.github/workflows/release.yml)。仅允许与源码版本一致、已进入 main 的稳定版提交通过校验。校验通过后自动完成：
 
-1. 构建四个平台的 CLI 压缩包与 `checksums.txt`
+1. 构建四个平台的 CLI 压缩包、官方只读 Skill ZIP 与 `checksums.txt`
 2. 使用 **Developer ID Application** 证书签名 `DevLemon.app`（强化运行时 + 时间戳）
 3. 提交 Apple 公证并钉入公证票据，生成 `DevLemon-vX.Y.Z-macOS.zip`
-4. 生成 Sparkle 签名更新源 `appcast.xml` 并推送到 main
-5. 发布 GitHub Release，并更新 Homebrew tap (`iiwish/homebrew-tap`)
+4. 生成 Sparkle 签名更新源 `appcast.xml`，校验完整发布包清单
+5. 以 `docs/releases/vX.Y.Z.md` 作为发布说明，发布 GitHub Release，同步更新源到 main 并更新 Homebrew tap (`iiwish/homebrew-tap`)
 
 签名与公证后，用户首次打开不会再出现「无法验证开发者」提示；并且后续每次更新的签名身份保持一致，用户已授予的系统权限（如访问「文稿」、控制访达）不会因升级而失效。
 
@@ -88,14 +88,28 @@ gh secret set NOTARY_PASSWORD
 
 任一 Secret 缺失时对应步骤会直接失败，而不是悄悄发布未签名或未同步的版本。
 
+## 候选验收
+
+在独立的 macOS 构建目录中执行以下命令。脚本使用本地临时签名，不提交公证。原生测试会展示两个确认框，仅针对测试创建的 12 MiB 缓存。核对目录为 `DevLemon QA/.build/QA.noindex/ModuleCache.noindex`，第一次取消，第二次确认。若目标不符，一律取消。
+
+```bash
+go vet ./...
+go test -race -count=1 ./...
+swift test --package-path mac
+DEVLEMON_SIGN_IDENTITY=- bash mac/scripts/build_app.sh
+bash scripts/check_candidate.sh --app
+DEVLEMON_TEST_DIALOGS=1 go test -count=1 -v -run '^TestNativeApproval$' ./internal/cleaner
+```
+
 ## 发版步骤
 
-1. 在以下位置把版本号改为新版本：`internal/version/version.go`、`mac/scripts/build_app.sh`、`mac/Sources/DevLemonApp/Views/Settings/SettingsView.swift`、`README.md` / `README_zh.md` 徽章
+1. 核对版本号：`internal/version/version.go`、`mac/scripts/build_app.sh`、`README.md` / `README_zh.md` 徽章。使用独立测试用户与可丢弃工程验证确认、取消、授权后变化、执行中断和收据回读。核对 Skill ZIP 只含 `devlemon/SKILL.md` 和 `devlemon/agents/openai.yaml`。
 2. 合并到 main，等待 CI 通过
 3. 打标签并推送：
 
 ```bash
-git tag -a v0.2.14 -m "v0.2.14" && git push origin v0.2.14
+git tag -a v0.3.0 -m "v0.3.0"
+git push origin v0.3.0
 ```
 
 ## 本地签名与公证（可选）

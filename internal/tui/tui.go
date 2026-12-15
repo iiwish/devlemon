@@ -32,6 +32,7 @@ type scanDoneMsg struct {
 }
 
 type cleanDoneMsg struct {
+	summary      string
 	freedBytes   int64
 	successCount int
 	errs         []error
@@ -61,6 +62,7 @@ type Model struct {
 
 	// 清理结果统计
 	cleanedBytes int64
+	summary      string
 	cleanedCount int
 	isDryRun     bool
 }
@@ -105,10 +107,29 @@ func (m Model) startCleanCmd(isDryRun bool) tea.Cmd {
 			}
 		}
 
-		cln := cleaner.NewCleaner(isDryRun)
-		freed, count, errs := cln.CleanItems(context.Background(), targets)
+		ctx := context.Background()
+		plan, err := cleaner.Prepare(ctx, targets)
+		if err != nil {
+			return cleanDoneMsg{errs: []error{err}}
+		}
+		freed, count := plan.EstimatedBytes, len(targets)
+		var errs []error
+		var summary string
+		if !isDryRun {
+			var r *cleaner.Receipt
+			r, err = plan.Execute(ctx)
+			freed, count = 0, 0
+			if r != nil {
+				freed, count = r.CompletedEstimate, r.CleanedCount
+				summary = r.Summary()
+			}
+			if err != nil {
+				errs = append(errs, err)
+			}
+		}
 		return cleanDoneMsg{
 			freedBytes:   freed,
+			summary:      summary,
 			successCount: count,
 			errs:         errs,
 			isDryRun:     isDryRun,
@@ -139,6 +160,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.report = msg.report
+		m.statusMsg = ""
 		m.flatItems = buildFlatItems(m.report)
 		m.state = stateDashboard
 		m.cursor = 0
@@ -146,6 +168,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case cleanDoneMsg:
+		m.summary = msg.summary
+		if len(msg.errs) > 0 {
+			m.statusMsg = fmt.Sprintf(i18n.T("Completed %d · %v", "已完成 %d 项 · %v"), msg.successCount, msg.errs[0])
+			m.statusMsg += "\n" + msg.summary
+			m.state = stateDashboard
+			return m, nil
+		}
 		m.cleanedBytes = msg.freedBytes
 		m.cleanedCount = msg.successCount
 		m.isDryRun = msg.isDryRun
@@ -299,7 +328,7 @@ func (m *Model) selectedBytes() int64 {
 	var total int64
 	for _, fi := range m.flatItems {
 		if !fi.IsHeader && fi.IsChecked && fi.Item != nil {
-			total += fi.Item.SizeBytes
+			total += fi.Item.ReclaimableSize()
 		}
 	}
 	return total
@@ -413,11 +442,11 @@ func (m Model) View() string {
 func (m Model) viewScanning() string {
 	var b strings.Builder
 	b.WriteString("\n\n")
-	b.WriteString(titleStyle.Render("🍋 DevLemon " + version.Version) + "\n\n")
+	b.WriteString(titleStyle.Render("🍋 DevLemon "+version.Version) + "\n\n")
 	b.WriteString(fmt.Sprintf("  %s \033[1;36m%s\033[0m\n\n", m.spinner.View(), i18n.T("Deep scanning system and development environments...", "正在全方位深度扫描系统与开发环境...")))
 	b.WriteString("  ⚡ " + i18n.T("Inspecting Docker BuildKit cache & dangling volumes", "并发排查 Docker BuildKit 缓存与孤立数据卷") + "\n")
 	b.WriteString("  ⚡ " + i18n.T("Detecting iOS Simulators with active shield protection", "感知 iOS 模拟器运行状态（运行态避让保护已加锁）") + "\n")
-	b.WriteString("  ⚡ " + i18n.T("Heuristic clustering discovery for project workspaces", "启发式聚类嗅探代码工作区 (~/self, ~/daas 等)") + "\n")
+	b.WriteString("  ⚡ " + i18n.T("Discovering projects and linked worktrees", "查找项目及关联工作树") + "\n")
 	b.WriteString("  ⚡ " + i18n.T("16 concurrent workers sizing build & dependency directories", "16 线程并行统计 target/、.build、node_modules 体积") + "\n")
 	b.WriteString("  ⚡ " + i18n.T("Analyzing package manager cache layers (Go, npm, uv, brew)", "分析 Go、npm、uv、Homebrew 等包管理器下载层") + "\n\n")
 	b.WriteString(keyHelpStyle.Render("  " + i18n.T("Multithreaded scanning in progress, please wait...", "扫描正在毫秒级多线程推进中，请稍候...")))
@@ -448,6 +477,9 @@ func (m Model) viewDashboard() string {
 	headerContent := fmt.Sprintf("%s\n%s\n%s  |  \033[36m%s\033[0m", title, diskInfo, selectedSummary, navInfo)
 	b.WriteString(headerBoxStyle.Render(headerContent))
 	b.WriteString("\n")
+	if m.statusMsg != "" {
+		b.WriteString(m.statusMsg + "\n")
+	}
 
 	// 2. 列表区域与动态高度计算
 	if len(m.flatItems) == 0 {
@@ -543,6 +575,14 @@ func (m Model) viewDashboard() string {
 			if !curr.IsHeader && curr.Item != nil {
 				var d strings.Builder
 				d.WriteString(fmt.Sprintf("\033[1m%s\033[0m (%s)\n", curr.Item.Title, curr.Item.SizeFormatted))
+				if curr.Item.IsSharedStorage {
+					d.WriteString(fmt.Sprintf("%s: \033[36m%s\033[0m (%s: \033[1;32m%s\033[0m)\n",
+						i18n.T("Storage", "存储模式"),
+						i18n.T("pnpm Shared / APFS CoW Clone", "pnpm 共享存储 (APFS 克隆)"),
+						i18n.T("Est. Reclaimable", "预计释放"),
+						model.FormatBytes(curr.Item.ReclaimableSize()),
+					))
+				}
 				d.WriteString(fmt.Sprintf("%s: %s\n", i18n.T("Description", "说明"), curr.Item.Description))
 				if curr.Item.Path != "" {
 					d.WriteString(fmt.Sprintf("%s: %s\n", i18n.T("Path", "路径"), curr.Item.Path))
@@ -594,8 +634,7 @@ func (m Model) viewDone() string {
 		b.WriteString("  " + i18n.T("(Dry run mode: no actual data deleted)", "(预演模式未删除任何实际数据)") + "\n\n")
 	} else {
 		b.WriteString(titleStyle.Render(i18n.T("🎉 DevLemon - Cleanup Complete!", "🎉 DevLemon - 清理圆满完成！")) + "\n\n")
-		b.WriteString(fmt.Sprintf("  • "+i18n.T("Successfully processed: %d items", "成功处理项目: %d 项")+"\n", m.cleanedCount))
-		b.WriteString(fmt.Sprintf("  • "+i18n.T("Space reclaimed: \033[1;32m%s\033[0m", "本次释放空间: \033[1;32m%s\033[0m")+"\n", model.FormatBytes(m.cleanedBytes)))
+		b.WriteString(m.summary)
 		b.WriteString("  • " + i18n.T("APFS local snapshot purge request sent successfully.", "APFS 本地快照释放请求已成功触发。") + "\n\n")
 	}
 

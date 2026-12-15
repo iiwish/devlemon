@@ -1,128 +1,64 @@
 import Foundation
 import AppKit
 
-// MARK: - 终端命令行工具 (CLI) 自动安装与软链接管理器
 public final class CLIInstaller: ObservableObject {
     public static let shared = CLIInstaller()
 
-    @Published public var isInstalled: Bool = false
-    @Published public var installedPath: String = ""
-    @Published public var lastMessage: String?
+    @Published public var isInstalled = false
+    @Published public var installedPath = ""
+
+    private let directory = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent(".local/bin")
+    private let names = ["devlemon", "dl"]
 
     private init() {
         checkStatus()
     }
 
-    /// 应用启动时自动检测并安装/同步 CLI 软链接
-    public func autoInstallIfNeeded() {
-        guard let binaryPath = resolveSourceBinaryPath() else {
-            print("⚠️ 未找到应用内置 devlemon 二进制，跳过自动链接")
-            return
-        }
-
-        let home = NSHomeDirectory()
-        let localBin = (home as NSString).appendingPathComponent(".local/bin")
-
-        // 确保 ~/.local/bin 目录存在
-        if !FileManager.default.fileExists(atPath: localBin) {
-            try? FileManager.default.createDirectory(atPath: localBin, withIntermediateDirectories: true)
-        }
-
-        let targets = [
-            (localBin as NSString).appendingPathComponent("devlemon"),
-            (localBin as NSString).appendingPathComponent("dl")
-        ]
-
-        var needsUpdate = false
-        for target in targets {
-            if let dest = try? FileManager.default.destinationOfSymbolicLink(atPath: target) {
-                if dest != binaryPath {
-                    needsUpdate = true
-                }
-            } else {
-                needsUpdate = true
-            }
-        }
-
-        if needsUpdate {
-            _ = installTo(targetDir: localBin, sourceBinary: binaryPath)
-        }
-
-        // 尝试检查 /usr/local/bin (若当前用户拥有写权限则同步安装)
-        let usrLocalBin = "/usr/local/bin"
-        if FileManager.default.isWritableFile(atPath: usrLocalBin) {
-            _ = installTo(targetDir: usrLocalBin, sourceBinary: binaryPath)
-        }
-
-        checkStatus()
-    }
-
-    /// 手动重新安装或修复
-    @discardableResult
-    public func reinstall() -> (success: Bool, message: String) {
-        guard let binaryPath = resolveSourceBinaryPath() else {
-            let msg = "未找到应用内置的 devlemon 引擎"
-            self.lastMessage = msg
-            return (false, msg)
-        }
-
-        let home = NSHomeDirectory()
-        let localBin = (home as NSString).appendingPathComponent(".local/bin")
-        if !FileManager.default.fileExists(atPath: localBin) {
-            try? FileManager.default.createDirectory(atPath: localBin, withIntermediateDirectories: true)
-        }
-
-        let res = installTo(targetDir: localBin, sourceBinary: binaryPath)
-        // 尝试 /usr/local/bin
-        if FileManager.default.isWritableFile(atPath: "/usr/local/bin") {
-            _ = installTo(targetDir: "/usr/local/bin", sourceBinary: binaryPath)
-        }
-
-        checkStatus()
-        self.lastMessage = res ? "已成功链接至 ~/.local/bin" : "软链接创建失败"
-        return (res, self.lastMessage ?? "")
+    private var helper: String? {
+        let path = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/devlemon").path
+        return FileManager.default.isExecutableFile(atPath: path) ? path : nil
     }
 
     public func checkStatus() {
-        let home = NSHomeDirectory()
-        let localBin = (home as NSString).appendingPathComponent(".local/bin")
-        let devlemonLink = (localBin as NSString).appendingPathComponent("devlemon")
-        let dlLink = (localBin as NSString).appendingPathComponent("dl")
-
-        if FileManager.default.fileExists(atPath: devlemonLink) || FileManager.default.fileExists(atPath: dlLink) {
-            self.isInstalled = true
-            self.installedPath = "~/.local/bin"
-            return
-        }
-
-        if FileManager.default.fileExists(atPath: "/usr/local/bin/devlemon") || FileManager.default.fileExists(atPath: "/usr/local/bin/dl") {
-            self.isInstalled = true
-            self.installedPath = "/usr/local/bin"
-            return
-        }
-
-        self.isInstalled = false
-        self.installedPath = ""
-    }
-
-    private func installTo(targetDir: String, sourceBinary: String) -> Bool {
-        let targets = ["devlemon", "dl"]
-        var allOk = true
-
-        for name in targets {
-            let linkPath = (targetDir as NSString).appendingPathComponent(name)
-            try? FileManager.default.removeItem(atPath: linkPath)
-            do {
-                try FileManager.default.createSymbolicLink(atPath: linkPath, withDestinationPath: sourceBinary)
-            } catch {
-                print("❌ 创建软链接失败 \(linkPath) -> \(sourceBinary): \(error)")
-                allOk = false
+        installedPath = ""
+        isInstalled = false
+        guard let helper else { return }
+        for base in [directory.path, "/usr/local/bin"] {
+            if names.allSatisfy({ name in
+                (try? FileManager.default.destinationOfSymbolicLink(atPath: base + "/" + name)) == helper
+            }) {
+                installedPath = base
+                isInstalled = true
+                return
             }
         }
-        return allOk
     }
 
-    private func resolveSourceBinaryPath() -> String? {
-        return CLIBridge.shared.resolveBinaryPath()
+    @discardableResult
+    public func reinstall() -> (success: Bool, message: String) {
+        guard let helper else { return (false, "未找到应用内置引擎") }
+        defer { checkStatus() }
+        do {
+            let manager = FileManager.default
+            try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+            let entries = try manager.contentsOfDirectory(atPath: directory.path)
+            var missing: [String] = []
+            for name in names {
+                let path = directory.appendingPathComponent(name).path
+                if !entries.contains(name) {
+                    missing.append(path)
+                } else if (try? manager.destinationOfSymbolicLink(atPath: path)) != helper {
+                    return (false, "已保留同名文件或链接：" + path)
+                }
+            }
+            // Creation itself fails if a different file appears after preflight.
+            for path in missing {
+                try manager.createSymbolicLink(atPath: path, withDestinationPath: helper)
+            }
+            return (true, "已链接至 ~/.local/bin")
+        } catch {
+            return (false, error.localizedDescription)
+        }
     }
 }

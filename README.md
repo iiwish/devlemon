@@ -6,18 +6,16 @@
   </p>
   <p align="center">
     <a href="https://github.com/iiwish/devlemon/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="License"></a>
-    <a href="https://golang.org"><img src="https://img.shields.io/badge/Go-1.24+-00ADD8.svg?style=flat-square&logo=go" alt="Go Version"></a>
+    <a href="https://golang.org"><img src="https://img.shields.io/badge/Go-1.26+-00ADD8.svg?style=flat-square&logo=go" alt="Go Version"></a>
     <a href="https://apple.com/macos"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg?style=flat-square&logo=apple" alt="Platform"></a>
-    <a href="https://github.com/iiwish/devlemon/releases"><img src="https://img.shields.io/badge/release-v0.2.17-emerald.svg?style=flat-square" alt="Release"></a>
+    <a href="https://github.com/iiwish/devlemon/releases"><img src="https://img.shields.io/badge/source-v0.3.0-emerald.svg?style=flat-square" alt="Source version"></a>
     <a href="#readme"><img src="https://img.shields.io/badge/alias-dl-yellow.svg?style=flat-square" alt="Alias"></a>
-    <a href="#readme"><img src="https://img.shields.io/badge/size-%3C%204MB-orange.svg?style=flat-square" alt="Binary Size"></a>
   </p>
   <p align="center">
     <a href="README_zh.md">简体中文</a> •
     <a href="#-quick-start">Quick Start</a> •
     <a href="#-interactive-tui-experience">Interactive TUI</a> •
-    <a href="#-key-highlights">Highlights</a> •
-    <a href="#-why-devlemon">Why DevLemon?</a> •
+    <a href="#worktrees-mixed-directories-and-approval">Cleanup plans</a> •
     <a href="#-usage--recipes">Usage</a> •
     <a href="#-roadmap">Roadmap</a>
   </p>
@@ -44,9 +42,9 @@ Simply type **`dl`** in your terminal:
 dl
 ```
 
-Or run via `go install`:
+Or build in the repository root with Go 1.26+ (Linux requires lsof). Use `./devlemon` instead of `dl` below:
 ```bash
-go install github.com/iiwish/devlemon/cmd/devlemon@latest
+go build -o devlemon ./cmd/devlemon
 ```
 
 ### 3. Cheat Sheet
@@ -56,7 +54,8 @@ go install github.com/iiwish/devlemon/cmd/devlemon@latest
 | **`dl`** or `devlemon` | Launch fullscreen interactive TUI dashboard (default) |
 | **`dl scan`** | Run non-interactive terminal scan & print summary report |
 | **`dl scan --json`** | Output machine-readable JSON (for scripts / native GUI) |
-| **`dl clean --safe`** | One-click clean 100% safe compiler & package caches |
+| **`dl plan --items <ID> --json`** | Preview paths, risk, estimates and plan fingerprint |
+| **`dl clean --safe`** | Review low-risk system maintenance items before deletion |
 | **`dl clean --dry-run`** | Simulate cleanup without deleting any data |
 | **`dl analyze ~/Library`** | Show the largest items under a directory (default: home) |
 
@@ -69,9 +68,9 @@ make run-app  # Launch the native macOS app
 
 Features:
 - 🍋 **MenuBar Live Monitor**: Real-time smooth Bézier waveform network graph, CPU, RAM and SSD gauges.
-- ⚡️ **Quick Safe Clean**: Instant scan & purge safe system caches directly from the menubar popover.
+- ⚡️ **Quick Safe Clean**: Review system cache cleanup from the menu bar.
 - 📱 **App Caches & Garbage**: Deep detection for Xcode, VSCode, WeChat, Lark, DingTalk, and music streamers while strictly protecting chats and credentials.
-- 🛡️ **Conservative Pre-selection**: Only 100% safe system caches are pre-checked by default; dependency items require explicit confirmation.
+- 🛡️ **Conservative Pre-selection**: Only low-risk system caches are pre-checked by default; dependency items require explicit confirmation.
 - 🔍 **Filter & Sort**: Dynamic text search and sort-by-size toggle.
 - 🔒 **100% Local & Privacy-First**: Zero telemetry, zero cloud tracking, includes Apple Privacy Manifest. See [Privacy Policy](PRIVACY.md).
 
@@ -96,85 +95,34 @@ Traditional cleanup utilities (CleanMyMac, legacy cleaners) are **context-blind*
 
 ## 🖥️ Interactive TUI Experience
 
-DevLemon includes a rich, responsive terminal interface powered by [Bubble Tea](https://github.com/charmbracelet/bubbletea):
+Run `dl`, use Tab to jump between categories, Space to select items, D to preview and Enter to request approval. Protected items display the reason instead of a checkbox. Set `DEVLEMON_LANG=en` or `DEVLEMON_LANG=zh` to select the interface language.
 
-```text
-┌────────────────────────────────────────────────────────────────────────┐
-│ 🍋 DevLemon v0.2.2                                                     │
-│ Total Disk: 460.38 GB  |  Used: 418.51 GB  |  Free: 41.88 GB [90%]     │
-│ Selected: 12 items / 34.20 GB  |  Item: [1 / 48]  |  Press [Tab] Jump  │
-└────────────────────────────────────────────────────────────────────────┘
+## Worktrees, mixed directories and approval
 
- 🐳 Docker / OrbStack Container Resources
-  [✓] Docker BuildKit Build Cache              12.40 GB  [Safe]
-  [✓] Unused Docker Images                      4.10 GB  [Safe]
-  [ ] Docker Dangling Volumes                   8.50 GB  [Caution]
+Use a build with the `plan` command. Check `dl help` before using any cleanup examples. Build from source with `go build -o devlemon ./cmd/devlemon` and use `./devlemon` in place of `dl`.
 
- 🛠️ iOS Simulator Environment (Active Shield Protected)
-  🔒  Simulator: iPhone 16 Pro (Booted)         3.80 GB  [Protected]
-  [ ] Shutdown Device: iPhone 15 Pro            2.75 GB  [Caution]
+DevLemon discovers configured and detected workspaces, Codex and Claude worktrees, and linked checkouts registered with Git in those workspaces. Worktree roots are not cleanup targets. Reports identify the checkout with `worktree` and exclusions with `is_protected` and `protect_reason`.
 
- 📦 Package Manager & Developer Caches
-  [✓] Go Build Cache                            1.91 GB  [Safe]
-  [✓] npm Package Cache                         3.55 GB  [Safe]
-  [✓] Python uv Package Cache                   2.40 GB  [Safe]
+Recognized compiler subdirectories are listed separately from unverified contents. Git-tracked files and recognized models, databases, recordings and release archives trigger protection. Age is informational. Open-file checks use visible current-user processes and `lsof`; failed checks block deletion. Commands with unbounded scope, including Docker prune, simulator erase and emptying Trash, are manual-review only.
 
- 📂 Workspace Builds & Dependencies (Auto-Clustered)
-  [✓] my-rust-app / target                      8.02 GB  [Rebuild]
-  [✓] frontend-web / node_modules               4.12 GB  [Rebuild]
-    ▼ ... Scroll down for more items (38 remaining, press Tab to jump) ...
-
- ────────────────────────────────────────────────────────────────────────
- [Space] Toggle | [Tab] Jump Group | [A] All Safe | [Enter] Clean | [Q] Quit
+```bash
+dl scan --json
+dl plan --items "$IDS" --json
+dl clean --items "$IDS" --plan-id "$PLAN_ID" --json
 ```
 
-* **Dynamic Viewport**: Automatically adjusts to your terminal height; includes scroll markers (`▲` / `▼`) and item counters.
-* **Instant Category Jumping**: Hit **`Tab`** / **`Shift+Tab`** to jump across major categories in milliseconds.
-* **Active Spinner**: Visual feedback during scanning and cleaning.
-* **Auto i18n**: English by default; automatically switches to Chinese on Chinese systems (override anytime with `DEVLEMON_LANG=en` or `DEVLEMON_LANG=zh`).
+Use comma-separated scan IDs in `IDS`, the preview's `plan_id` in `PLAN_ID`, and the same workspace flags throughout. Plans are reconstructed locally, never imported as deletion paths. JSON cleanup needs a fingerprint or `--review` for interactive review. A fingerprint is not consent.
 
----
+On macOS the CLI, TUI and app show a path-level confirmation dialog defaulting to cancel. The interactive plan expires after ten minutes. File metadata and usage are checked again after approval. System snapshots are left alone. Shared blocks and snapshots affect actual space recovered. Usage checks are point-in-time, not locks; stop related builds first. Interrupted deletions cannot be rolled back automatically.
 
-## 🌟 Key Highlights
 
-### 🛡️ 1. Active State Shield (Zero Interruption)
-* **iOS Simulators**: Inspects `xcrun simctl` in real-time. Any device in `Booted` state is **strictly shielded**—active app tests and login sessions are never destroyed.
-* **Containers**: Protects images and volumes associated with running (`Up`) containers.
+## Space accounting and receipts
 
-### 🧠 2. Zero-Config Workspace Clustering Sniffer
-You don't need to configure `--workspace ~/your-folder`.
-DevLemon's heuristic sniffer evaluates directory clusters in `$HOME` (excluding OS folders). If a folder contains modern project signatures (`.git`, `Cargo.toml`, `package.json`, `go.mod`, `Package.swift`), DevLemon catalogs it as a workspace root in **5 milliseconds**.
+The plan reports logical and allocated regular-file bytes, counting each hard-linked inode once. An external hard link prevents an estimated gain. Shared APFS blocks, snapshots and concurrent writes can change results. Scan totals are preliminary; use the plan for selection-specific estimates.
 
-### ⚡ 3. 16-Worker Concurrent Sizing Pool
-Directory scanning and disk usage calculation are completely decoupled. Sizing thousands of subdirectories (including giant `node_modules` and Rust `target/` folders) is handled by a 16-goroutine parallel worker pool.
+After approval, DevLemon checkpoints each target under `~/.local/state/devlemon/receipts/`. Read the latest with `dl receipt` or a specific one with `dl receipt --id "$RECEIPT_ID" --json`. Review `actions[].results` for partial, failed or pending targets. An in-progress receipt cannot prove completion. `completed_estimate_bytes` counts only fully completed items; `volumes[].net_available_bytes` is the observed signed change (null if unavailable), not a guaranteed saving. Do not add changes across shared volumes. Recovery hints are never executed.
 
-### ⏳ 4. Project Dormancy Scoring
-Not all build targets should be wiped. DevLemon calculates the dormancy threshold:
-* Projects untouched for $\ge 7$ days $\rightarrow$ Classified as **Safe Reclaimable targets**.
-* Active projects touched today $\rightarrow$ Flagged with a warning to avoid unwanted rebuild lag.
-
-### 🍏 5. APFS Local Snapshot Thinning
-On macOS, deleting files often doesn't free physical blocks because Time Machine local APFS snapshots lock them. DevLemon automatically triggers safe snapshot thinning after cleanup so your disk space actually returns.
-
----
-
-## 🆚 Why DevLemon?
-
-| Feature | CleanMyMac | ncdu / dust | npkill / cargo-sweep | 🍋 **DevLemon (`dl`)** |
-| :--- | :---: | :---: | :---: | :---: |
-| **Developer-First Design** | ❌ No | ❌ Generic | 🟡 Language-specific | 🟢 **Native** |
-| **Docker BuildKit & Volume Intelligence** | ❌ Blind | ❌ Blind | ❌ Blind | 🟢 **Deep Inspection** |
-| **Active Simulator Protection (Shield)** | ❌ Danger | ❌ Blind | ❌ No | 🟢 **Zero Downtime** |
-| **Zero-Config Workspace Discovery** | ❌ No | ❌ Manual | ❌ Manual | 🟢 **Automatic (5ms)** |
-| **Project Dormancy Scoring** | ❌ No | ❌ No | 🟡 Partial | 🟢 **Git & ModTime Aware** |
-| **Short Command Alias** | ❌ None | ❌ None | ❌ None | 🟢 **`dl`** |
-| **Interactive TUI Dashboard** | ❌ GUI only | 🟡 Monochromatic | 🟡 Single-tree | 🟢 **Rich Bubble Tea TUI** |
-| **Automatic Internationalization** | ❌ App Store | ❌ English | ❌ English | 🟢 **En / Zh Auto Detect** |
-| **Binary Footprint** | ~200MB App | <5MB | ~100MB Node | **< 4MB Static Binary** |
-| **Background Daemons / Telemetry** | ❌ Heavy | 🟢 None | 🟢 None | 🟢 **Zero Daemons** |
-| **APFS Snapshot Thinning** | ❌ No | ❌ No | ❌ No | 🟢 **Automatic** |
-
----
+The [official read-only Skill](skills/devlemon/SKILL.md) supports Codex and Claude Code. Install the entire `skills/devlemon` folder under `~/.codex/skills/` or `~/.claude/skills/` without overwriting local customizations. Use a trusted CLI whose help lists both `plan` and `receipt`. The Skill reviews scans, previews and receipts; it never performs deletion.
 
 ## 📖 Usage & Recipes
 
@@ -188,8 +136,8 @@ dl
 dl scan
 ```
 
-### 3. One-Click Safe Cleanup
-Only clean 100% safe compiler and package caches (never touches simulators or project targets):
+### 3. Review low-risk caches
+Select only unprotected low-risk system maintenance items:
 ```bash
 dl clean --safe
 ```
@@ -226,7 +174,7 @@ workspace_paths:
 # Threshold for dormant projects (default: 7 days)
 dormancy_days: 14
 
-# Directories recognized as safe rebuildable artifacts
+# Candidate directory names; verification is still required
 target_dir_names:
   - target         # Rust / Cargo
   - .build         # Swift Package Manager
@@ -258,8 +206,8 @@ Run `dl rules` to list active rules and `dl rules check <file>` to validate a ru
 
 ## 🗺️ Roadmap
 
-- [x] High-performance Go core (< 4MB single binary)
-- [x] Docker BuildKit & Dangling Volume cleaner
+- [x] High-performance Go core
+- [x] Docker BuildKit and dangling volume inspection
 - [x] iOS Simulator Active State Shield
 - [x] Zero-config project workspace clustering sniffer
 - [x] 16-worker parallel sizing pool
@@ -267,7 +215,7 @@ Run `dl rules` to list active rules and `dl rules check <file>` to validate a ru
 - [x] Official Homebrew tap with `dl` short command
 - [x] Automatic system language detection (EN / ZH)
 - [x] **Native macOS Menu Bar App** (SwiftUI status bar monitor & popover inspired by Lemon Lite)
-- [ ] AI-Era artifact probe (Ollama weights, HuggingFace cache, Claude Code/Cursor worktrees)
+- [ ] AI-Era artifact probe (Ollama weights, HuggingFace cache, Cursor temporary files)
 - [ ] Linux system cache probes (systemd journal, pacman/apt cache, podman)
 
 ---

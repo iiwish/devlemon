@@ -1,6 +1,6 @@
 # DevLemon 隐私政策 / Privacy Policy
 
-**最后更新日期：2026年10月13日 / Last Updated: October 13, 2026**
+**最后更新日期：2026年12月15日 / Last Updated: December 15, 2026**
 
 DevLemon 致力于保护用户的个人隐私与数据安全。本隐私政策旨在向您说明 DevLemon macOS 客户端及命令行工具如何处理、访问和保护您的数据。
 
@@ -10,11 +10,12 @@ DevLemon 致力于保护用户的个人隐私与数据安全。本隐私政策�
 
 - **无数据上传**：DevLemon 是一个完全在您本地计算机上独立运行的开发者工具与系统维护软件。我们**不会**将您的文件列表、代码路径、项目名称、扫描报告或任何数据上传至任何远程服务器或第三方云端。
 - **无分析与广告 SDK**：DevLemon 不包含任何用户追踪（Tracking）、行为埋点、遥测（Telemetry）或广告追踪代码。
-- **无个人身份信息收集**：我们不收集、不要求、不存储任何用户的个人身份信息（PII）。
+- **本地收据**：确认执行后，DevLemon 将路径、状态、时间、空间变化、错误和恢复提示保存在 `~/.local/state/devlemon/receipts/`。路径可能含用户名和项目名。收据仅供本机用户查看，保留至手动删除；不包含文件内容或原始进程参数。扫描、预览及取消授权不产生收据。
+- **外部助手**：向 AI 助手提供扫描或收据数据时，相关内容受所用助手的数据处理方式影响。请先检查路径和错误信息。
 
 ## 2. 系统权限与数据访问说明
 
-为了实现缓存检测与磁盘空间释放功能，DevLemon 会读取您用户目录下的以下内容。所有读取都在本机完成，删除操作只会在您确认（勾选清理项或执行 `clean` 命令）后执行：
+DevLemon 在本机读取缓存及构建产物信息。工作树发现会读取 Git 关联路径，文件占用检测会检查当前用户可见的打开文件、工作目录和进程参数。进程参数仅用于本地匹配，不写入扫描报告。扫描和预览结果包含本机路径，请谨慎分享。删除前须确认具体计划。
 
 1. **项目构建产物与依赖**：
    - 扫描并计算指定目录下的 `node_modules`、`target`、`.build`、`build` 等临时构建中间件的大小与修改时间。
@@ -46,6 +47,7 @@ DevLemon 使用开源框架 [Sparkle](https://sparkle-project.org/) 进行版本
 
 - **Local Only**: DevLemon operates 100% locally on your Mac. No project files, directory paths, or scan reports are ever transmitted over the network.
 - **No Tracking**: No telemetry, analytics, or advertising SDKs are included.
+- **Receipts**: Approved runs store local paths, outcomes, errors, timing, volume samples and recovery hints under `~/.local/state/devlemon/receipts/` until manually removed. Check for usernames and project names before sharing with an assistant.
 - **Local Access**: Reads caches, build artifacts, running process info and installed app metadata on your Mac; nothing is deleted without your confirmation.
 - **Admin Rights**: Only the optional memory "Release" action runs `purge` via the macOS authorization dialog; DevLemon never sees your password.
 - **Updates**: Sparkle fetches `appcast.xml` from GitHub without any user identifier.

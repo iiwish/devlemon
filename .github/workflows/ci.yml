@@ -13,7 +13,6 @@ jobs:
     strategy:
       matrix:
         os: [macos-latest, ubuntu-latest]
-        go: ['1.23', '1.24']
 
     steps:
       - name: Checkout code
@@ -22,15 +21,23 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: ${{ matrix.go }}
+          go-version-file: go.mod
           cache: true
 
       - name: Build CLI
         run: go build -v -o devlemon ./cmd/devlemon
 
-      # 逐个文件校验内置清理规则，出错时直接指出文件、规则 ID 与原因
-      - name: Validate cleanup rules
-        run: ./devlemon rules check internal/rules/builtin/*.yaml
-
       - name: Test
-        run: go test -v ./...
+        run: |
+          go vet ./...
+          go test -race ./...
+
+      - name: Verify release metadata, CLI, rules and Skill
+        run: bash scripts/check_candidate.sh
+
+      - name: Build and verify local Mac bundle
+        if: runner.os == 'macOS'
+        run: |
+          swift test --package-path mac
+          bash mac/scripts/build_app.sh
+          bash scripts/check_candidate.sh --app

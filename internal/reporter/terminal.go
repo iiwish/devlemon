@@ -49,20 +49,28 @@ func (r *TerminalReporter) Render(report *model.ScanReport) {
 				continue
 			}
 
-			riskTag := i18n.T("🟢 Safe", "🟢 绝对安全")
+			riskTag := i18n.T("🟢 Low risk", "🟢 低风险")
 			switch item.Risk {
 			case model.RiskRebuildable:
 				riskTag = i18n.T("🟡 Rebuildable", "🟡 可重构建")
 			case model.RiskCaution:
 				riskTag = i18n.T("🟠 Caution", "🟠 谨慎操作")
 			}
+			if item.PackageManager != "" {
+				if item.IsSharedStorage {
+					riskTag += " \033[36m[" + item.PackageManager + " " + i18n.T("Shared", "共享") + "]\033[0m"
+				} else {
+					riskTag += " \033[32m[" + item.PackageManager + " " + i18n.T("Exclusive", "独占") + "]\033[0m"
+				}
+			}
 
 			fmt.Fprintf(r.w, "  • %-34s \033[1m%10s\033[0m  [%s]\n", item.Title, item.SizeFormatted, riskTag)
 			fmt.Fprintf(r.w, "    └─ \033[2m%s\033[0m\n", item.Description)
+			fmt.Fprintf(r.w, "       ID: %s\n", item.ID)
 		}
 		fmt.Fprintln(r.w)
 	}
 
 	fmt.Fprintf(r.w, "%s\n", strings.Repeat("─", 65))
-	fmt.Fprintf(r.w, "💡 提示: 运行 \033[1;32mdevlemon clean --safe\033[0m 可一键无损清理所有绿色安全缓存\n\n")
+	fmt.Fprintln(r.w, i18n.T("Preview: devlemon plan --items <id>", "预览清理计划：devlemon plan --items <id>"))
 }
